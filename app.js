@@ -81,7 +81,10 @@ $$('.here a').forEach(a=>a.addEventListener('click',()=>a.closest('details').ope
 
 // дотик: клік не настає, якщо палець гортав, тому колір з'являється лише від натискання
 if(!matchMedia('(hover:hover) and (pointer:fine)').matches){const clr=()=>$$('.tap').forEach(x=>x.classList.remove('tap'));addEventListener('pageshow',clr);
-document.addEventListener('click',e=>{const b=e.target.closest('.tiles a,.chips a,.start a,.cards a,.pn a,.btn,.asks button,.side a,.list button');if(!b)return;clr();b.classList.add('tap');setTimeout(()=>b.classList.remove('tap'),b.matches('a')?900:220)},true)}
+document.addEventListener('click',e=>{const b=e.target.closest('.tiles a,.chips a,.start a,.cards a,.pn a,.btn,.asks button,.side a,.list button');if(!b)return;if(b.dataset.go){delete b.dataset.go;return}clr();b.classList.add('tap');
+ // посилання чекає 150 мс, щоб колір устиг з'явитися до переходу
+ if(b.matches('a')&&!b.hasAttribute('download')&&b.target!=='_blank'){e.preventDefault();e.stopPropagation();setTimeout(()=>{b.dataset.go=1;b.click()},150)}
+ setTimeout(()=>b.classList.remove('tap'),b.matches('a')?900:220)},true)}
 
 // зсув ножа
 const cut=$('#cut');if(cut){const mv=()=>{const v=+cut.value,a=String(Math.abs(v)).replace('.',',');$$('.knife').forEach(k=>k.style.transform=`translateX(${v*14}px)`);$('#cut-o').textContent=v?`${a} мм ${v>0?'праворуч':'ліворуч'}`:'точно по лінії';$('#cut-a').textContent=v?`біла смуга ${a} мм`:'пощастило: ніж пройшов ідеально';$('#cut-b').textContent=v?'фону вистачає, зсуву не видно':'усе рівно'};cut.oninput=mv;mv()}
