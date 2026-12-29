@@ -175,9 +175,9 @@ hero = f'''<svg class="sheet" viewBox="0 0 560 600" role="img" aria-label="Др�
 ver = hashlib.md5(b''.join((ROOT/f).read_bytes() for f in ('style.css', 'app.js')) + '\n'.join(md).encode() + pathlib.Path(__file__).read_bytes()).hexdigest()[:8]
 SITE = 'https://arewe-art.github.io/druk-dovidnyk/'
 def menu(now=None):
-    h = f'<a class="m-home" href="./"{" aria-current=page" if now is None else ""}>Головна</a><a class="m-home" href="chatgpt.html"{" aria-current=page" if now == "cg" else ""}>Помічник у ChatGPT</a>'
+    h = f'<a class="m-home" href="./"{" aria-current=page" if now is None else ""}>Головна</a><a class="m-home" href="chatgpt.html"{" aria-current=page" if now == "cg" else ""}>Помічник у ChatGPT</a><a class="m-home" href="knyha.html"{" aria-current=page" if now == "book" else ""}>Читати все як книгу</a>'
     for g, _ in GROUPS:
-        h += f'<h2>{g}</h2><ul>' + ''.join(f'<li><a href="{p.url}"{" aria-current=page" if p is now else ""}>{p.t}</a></li>' for p in pages if p.g == g) + '</ul>'
+        h += f'<h2>{g}</h2><ul>' + ''.join(f'<li><a href="{"#" + p.id if now == "book" else p.url}"{" aria-current=page" if p is now else ""}>{p.t}</a></li>' for p in pages if p.g == g) + '</ul>'
     return h
 CHK = next(p for p in pages if p.t.startswith('Чекліст'))
 EARLY = "<script>try{var d=document.documentElement,g=function(k){return JSON.parse(localStorage.getItem('druk-'+k))},t=g('theme'),f=g('fs');if(t)d.dataset.theme=t;if(f)d.style.setProperty('--k',1+f*.09)}catch(e){}</script>"
@@ -209,8 +209,20 @@ for n, p in enumerate(pages):
     acts = f'<p class="page-acts"><button type="button" class="lnk" data-a="page">{ic("copy")}Копіювати сторінку</button><button type="button" class="lnk" data-a="pagenote">{ic("note")}У нотатки</button></p>'
     inner = f'<details class="here"><summary>На цій сторінці</summary><ul>{toc}</ul></details>' if many else ''
     pn = '<nav class="pn" aria-label="Сусідні розділи">' + (f'<a class="pv" href="{pv.url}">{ic("left")}<span>Назад<b>{pv.t}</b></span></a>' if pv else '<span></span>') + (f'<a class="nx" href="{nx.url}"><span>Далі<b>{nx.t}</b></span>{ic("right")}</a>' if nx else f'<a class="nx" href="./"><span>Кінець довідника<b>На головну</b></span>{ic("right")}</a>') + '</nav>'
-    body = f'<div class="wrap"><nav class="side" id="side" aria-label="Розділи">{menu(p)}</nav><script>{{const s=document.getElementById("side"),a=s.querySelector("[aria-current]");s.scrollTop=Math.max(0,a.offsetTop-s.clientHeight/2)}}</script><main id="text"><p class="crumb">{p.g}, розділ {n+1} з {len(pages)}</p>{article(p)}{acts}{inner}{terms(p)}</article>{pn}</main><aside class="toc">{f"<h2>На цій сторінці</h2><ul>{toc}</ul>" if many else ""}</aside></div>'
+    body = f'<div class="wrap"><nav class="side" id="side" aria-label="Розділи">{menu(p)}</nav><script>{{const s=document.getElementById("side"),a=s.querySelector("[aria-current]");s.scrollTop=Math.max(0,a.offsetTop-s.clientHeight/2)}}</script><main id="text"><p class="crumb">{p.g}, розділ {n+1} з {len(pages)} · <a href="knyha.html#{p.id}">Читати як книгу</a></p>{article(p)}{acts}{inner}{terms(p)}</article>{pn}</main><aside class="toc">{f"<h2>На цій сторінці</h2><ul>{toc}</ul>" if many else ""}</aside></div>'
     (ROOT/p.url).write_text(shell(f'{p.t} · Хелп Марічці з друком', p.d + '.', p.url, body, p, 'doc'), encoding='utf8', newline='\n')
+# ---------- книга: увесь довідник однією сторінкою ----------
+IN = {p.url: '#' + p.id for p in pages}
+def inbook(h): return re.sub(r'((?:href|data-h)=")([a-z0-9-]+\.html)(#[a-z0-9-]+)?"', lambda m: f'{m[1]}{m[3] or IN[m[2]]}"' if m[2] in IN else m[0], h)
+bk, gg = '', None
+for p in pages:
+    if p.g != gg: gg = p.g; bk += f'<p class="part">{gg}</p>'
+    bk += f'<article id="{p.id}" data-t="{p.t}"><div class="hd"><h1>{p.t}</h1><button type="button" class="more" data-more aria-haspopup="dialog" aria-label="Дії з розділом: {p.t}">{ic("more")}</button></div>{inbook(terms(p))}</article>'
+btoc = ''.join(f'<li><a href="#{p.id}">{p.t}</a></li>' for p in pages)
+book = f"""<div class="wrap wb"><nav class="side" id="side" aria-label="Зміст книги">{menu("book")}</nav><main id="text" class="bookm"><p class="btitle">Хелп Марічці з друком: книга</p><p>Увесь довідник підряд. Можна просто гортати й читати, а місце, де зупинишся, сайт запам'ятає.</p>
+<p id="bmark" hidden></p><script>try{{const l=JSON.parse(localStorage.getItem("druk-book"));if(l&&/^[a-z0-9-]+$/.test(l.id)&&!location.hash){{const c=document.getElementById("bmark"),a=document.createElement("a");a.className="btn";a.href="#"+l.id;a.textContent="Продовжити: "+l.t;c.append(a);c.hidden=false}}}}catch(e){{}}</script>
+<details class="here bh"><summary>Зміст книги</summary><ul>{btoc}</ul></details>{bk}<p class="fin">Кінець. <a href="./">На головну</a></p></main></div>"""
+(ROOT/'knyha.html').write_text(shell('Книга · Хелп Марічці з друком', 'Увесь довідник про друк на одній сторінці.', 'knyha.html', book, 'book', 'doc book-page'), encoding='utf8', newline='\n')
 # ---------- головна ----------
 OLD = json.loads((ROOT/'src/old_links.json').read_text(encoding='utf8')) if (ROOT/'src/old_links.json').exists() else {}
 where = {s: p.url if s == p.id else f'{p.url}#{s}' for p in pages for s in [p.id] + [a for a, _ in p.subs]}
@@ -221,7 +233,7 @@ NEED = [('Замовити друк', 'З чого почати й у якому
 WHAT = [('Футболки й мерч', 'Одяг і мерч'), ('Наліпки', 'Стікери й контурна порізка'), ('Афіші', 'Афіші й плакати'), ('Банер на сцену', 'Задник і банери'), ('Квитки й перепустки', 'Квитки й перепустки'), ('Вініл', 'Вініл'), ('CD', 'CD'), ('Коробки', 'Пакування')]
 home = f"""<script>{{const m={json.dumps(where)},h=location.hash.slice(1);if(m[h])location.replace(m[h])}}</script>
 <div class="hero"><div class="hero-t"><h1>Хелп Марічці з друком</h1><p>Вильоти, криві, CMYK, «контура не збігаються»… Тут зібрано все, щоб розібратися самій. А ще можна запустити собі помічника в ChatGPT, бо питання про друк чомусь завжди виникають об одинадцятій вечора.</p>
-<nav class="start" aria-label="З чого почати"><a href="chatgpt.html"><b>Запустити помічника</b><span>Свій друкарський експерт у ChatGPT</span></a><a href="#zmist"><b>Розібратися самій</b><span>Довідник: усі розділи по порядку</span></a></nav></div>{hero}</div>
+<nav class="start" aria-label="З чого почати"><a href="chatgpt.html"><b>Запустити помічника</b><span>Свій друкарський експерт у ChatGPT</span></a><a href="#zmist"><b>Розібратися самій</b><span>Довідник за розділами</span></a><a href="knyha.html"><b>Читати як книгу</b><span>Усе підряд на одній сторінці</span></a></nav></div>{hero}</div>
 <main class="hub" id="text"><h2>Що зараз треба?</h2><div class="tiles">{"".join(f'<a href="{go(t) if t in HREF else t}"><b>{n}</b><span>{d}</span></a>' for n, d, t in NEED)}</div>
 <h2>Що друкуємо?</h2><div class="chips">{"".join(f'<a href="{go(t)}">{n}</a>' for n, t in WHAT)}</div>
 <h2 id="zmist">Усі розділи</h2><p id="cont" hidden></p><script>try{{const l=JSON.parse(localStorage.getItem("druk-last"));if(l&&/^[a-z0-9-]+\\.html$/.test(l.u)){{const c=document.getElementById("cont"),a=document.createElement("a");a.href=l.u;a.textContent=l.t;c.append("Минулого разу: ",a);c.hidden=false}}}}catch(e){{}}</script><div class="cards">{cards}</div></main>
@@ -282,7 +294,7 @@ for p in pages:
         if m: idx.append([f'{p.url}#{m[1]}', m[2], p.t, b])
         else: idx.append([p.url, p.t, p.g, b])
 (ROOT/'search.json').write_text(json.dumps(idx, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
-files = ['./', 'favicon.svg', 'manifest.webmanifest', 'icons/192.png', f'style.css?v={ver}', f'app.js?v={ver}', 'search.json', 'chatgpt.html'] + [p.url for p in pages] + [f'fonts/{f}.woff2' for f in ('golos-cyrillic', 'golos-latin', 'geologica-cyrillic', 'geologica-latin')]
+files = ['./', 'favicon.svg', 'manifest.webmanifest', 'icons/192.png', f'style.css?v={ver}', f'app.js?v={ver}', 'search.json', 'chatgpt.html', 'knyha.html'] + [p.url for p in pages] + [f'fonts/{f}.woff2' for f in ('golos-cyrillic', 'golos-latin', 'geologica-cyrillic', 'geologica-latin')]
 (ROOT/'sw.js').write_text(f"""// згенеровано build.py: спершу мережа, без мережі збережена копія
 const V='druk-{ver}',F={json.dumps(files)};
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));

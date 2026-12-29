@@ -23,9 +23,11 @@ const text=el=>{const out=[];const walk=n=>{for(const c of n.children){if(c.matc
  else if(c.matches('ol'))out.push([...c.children].map((l,i)=>`${i+1}. ${l.textContent.trim()}`).join('\n'));
  else if(c.matches('ul'))out.push([...c.children].map(l=>'• '+l.textContent.trim()).join('\n'));
  else if(c.matches('figure'))out.push($('figcaption',c).textContent);else walk(c)}};walk(el);return out.join('\n\n')};
-const page=location.pathname.split('/').pop()||'./',art=$('article');
-const link=s=>page+(s&&s.id&&s!==art?'#'+s.id:''),full=u=>new URL(u,location.href).href;
-if(art)mem.set('last',{u:page,t:art.dataset.t});
+const page=location.pathname.split('/').pop()||'./',art=$('article'),book=!!$('.book-page');
+const link=s=>page+(s&&s.id&&(book||s!==art)?'#'+s.id:''),full=u=>new URL(u,location.href).href;
+if(art&&page.endsWith('.html')&&page!=='chatgpt.html')mem.set('last',{u:page,t:book?'Книга':art.dataset.t});
+// книга: запам'ятати місце, коли людина йде зі сторінки; на екрані нічого не міняється
+if(book){const keep=()=>{if(scrollY<600)return;const s=$$('article,.sub').filter(x=>x.getBoundingClientRect().top<innerHeight*.4).pop();if(s)mem.set('book',{id:s.id,t:s.dataset.t})};addEventListener('pagehide',keep);document.addEventListener('visibilitychange',()=>{if(document.hidden)keep()})}
 
 // нотатки
 let notes=mem.get('notes',[]);if(!Array.isArray(notes))notes=[];notes=notes.map(n=>n.u?n:{t:n.t,u:'./#'+n.id,n:'До місця'});
@@ -43,7 +45,7 @@ on('#list','click',e=>{const d=e.target.dataset.del;if(d!=null){notes.splice(+d,
 let sec=null;
 const tip=x=>{$('#tip-n').textContent=x.dataset.n;$('#tip-d').textContent=x.dataset.d;$('#tip-h').href=x.dataset.h;open($('#d-tip'))};
 on('main','click',e=>{const x=e.target.closest('.term');if(x&&!getSelection().toString())return tip(x);
- const m=e.target.closest('[data-more]');if(m){sec=m.closest('.sub');$('#more-n').textContent=sec.dataset.t;return open($('#d-more'))}
+ const m=e.target.closest('[data-more]');if(m){sec=m.closest('.sub,article');$('#more-n').textContent=sec.dataset.t;return open($('#d-more'))}
  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
  if(a==='page')copy(text(art),'Сторінку скопійовано');if(a==='pagenote')add(text(art),art);if(a==='sub')copy(text(b.closest('.sub')),'Питання скопійовано');
  if(a==='table')copy(tsv($('table',b.parentElement)),'Таблицю скопійовано, її можна вставити в Excel');if(a==='from')copy($('#'+b.dataset.from).textContent,b.dataset.from==='ins'?'Інструкцію скопійовано':'Скопійовано, тепер встав у ChatGPT');if(a==='pre')copy($('pre',b.parentElement).textContent);if(a==='ask')copy(b.textContent,'Запитання скопійовано');if(a==='tpl')copy($('#tpl').textContent,'Шаблон скопійовано')});
@@ -53,19 +55,20 @@ on('#d-more','click',e=>{const d=e.target.closest('[data-do]')?.dataset.do;if(!d
 
 // виділення: панель стоїть на одному місці внизу й не закриває текст
 const sel=$('#sel');let picked='',from=null,st;
-const showSel=()=>{const s=getSelection(),t=s.toString().trim();if(t.length<4||!s.rangeCount||!art?.contains(s.anchorNode)){sel.hidden=true;return}
- picked=t;const n=s.anchorNode;from=(n.nodeType===3?n.parentElement:n).closest('.sub')||art;sel.hidden=false};
+const showSel=()=>{const s=getSelection(),t=s.toString().trim();if(t.length<4||!s.rangeCount||!$('main').contains(s.anchorNode)){sel.hidden=true;return}
+ picked=t;const n=s.anchorNode;from=(n.nodeType===3?n.parentElement:n).closest('.sub,article')||art;sel.hidden=false};
 if(art){document.addEventListener('selectionchange',()=>{clearTimeout(st);st=setTimeout(showSel,350)});sel.onpointerdown=e=>e.preventDefault();
 const done=()=>{getSelection().removeAllRanges();sel.hidden=true};$('#s-copy').onclick=()=>{copy(picked);done()};$('#s-note').onclick=()=>{add(picked,from);done()}}
 
 // пошук по всіх сторінках
 const norm=s=>s.toLowerCase().replace(/[’ʼ`]/g,"'");let base=null,busy=null;
 const load=()=>busy||=fetch('search.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{base=j.map(([u,t,up,b])=>({u,t,up,b,T:norm(t),B:norm(b)}));search()}).catch(()=>{busy=null;$('#res').innerHTML='<p>Пошук не завантажився. Перевір інтернет і спробуй ще раз.</p>'});
+const here=u=>book?'#'+(u.split('#')[1]||u.replace('.html','')):u;
 const search=()=>{const q=norm($('#q').value.trim()),res=$('#res');if(q.length<2){res.innerHTML='<p>Введи слово: вильоти, крейдований, чорний, SVG…</p>';return}if(!base){res.innerHTML='<p>Завантажую…</p>';return}
  const ws=q.split(/\s+/).map(w=>w.length>5?w.slice(0,-2):w);
  const hits=base.map(x=>ws.every(w=>(x.T+' '+x.B).includes(w))?{...x,s:ws.reduce((a,w)=>a+(x.T.startsWith(w)?30:x.T.includes(w)?20:0)+Math.min(6,x.B.split(w).length-1),0),p:x.B.indexOf(ws[0])}:null).filter(Boolean).sort((a,b)=>b.s-a.s).slice(0,20);
  const re=new RegExp('('+ws.map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')','gi'),hl=s=>s.split(re).map((p,i)=>i%2?`<mark>${esc(p)}</mark>`:esc(p)).join('');
- res.scrollTop=0;res.innerHTML=hits.length?hits.map(h=>{const a=Math.max(0,h.p-50);return`<a href="${esc(h.u)}"><b>${hl(h.t)}</b><small>${esc(h.up)}</small><br>${a?'…':''}${hl(h.b.slice(a,a+140))}…</a>`}).join(''):'<p>Нічого не знайшлося. Спробуй коротше слово.</p>'};
+ res.scrollTop=0;res.innerHTML=hits.length?hits.map(h=>{const a=Math.max(0,h.p-50);return`<a href="${esc(here(h.u))}"><b>${hl(h.t)}</b><small>${esc(h.up)}</small><br>${a?'…':''}${hl(h.b.slice(a,a+140))}…</a>`}).join(''):'<p>Нічого не знайшлося. Спробуй коротше слово.</p>'};
 const find=()=>{open($('#d-find'));$('#q').focus();$('#q').select();load();search()};on('#q','input',search);on('#q','keydown',e=>{if(e.key==='Enter')$('#res a')?.click()});
 
 // вигляд

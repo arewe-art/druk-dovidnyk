@@ -69,6 +69,9 @@ dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:min(640px,
 .way{padding-top:6px}.way .ins{margin-top:4px}
 /* дотик: колір лише після справжнього натискання, не під час гортання */
 .tap{background:var(--yel)!important;border-color:var(--yel)!important}.tap,.tap *{color:#1b1b1b!important}
+/* книга */
+.wb{grid-template-columns:280px minmax(0,1fr)}.btitle{font:800 clamp(28px,3.2vw,40px)/1.15 var(--h);margin:0 0 12px}.part{font:600 16px var(--h);color:var(--soft);border-top:3px solid var(--ink);padding-top:18px;margin:84px 0 0}.book-page article{margin:0 0 72px}.part+article{margin-top:8px}.bh+.part{margin-top:36px}.start a:nth-child(3):last-child{grid-column:1/-1}.book-page h1{flex:1;margin-bottom:8px}.book-page article>.hd .more{margin-top:4px}#bmark .btn{margin:4px 0 14px}.fin{border-top:3px solid var(--ink);padding-top:20px}.crumb a{color:inherit}
+@media(min-width:1500px){.wb{grid-template-columns:280px minmax(0,1fr) 280px}}
 /* планшет: меню зліва, список сторінки всередині тексту */
 @media(max-width:1180px){.wrap{grid-template-columns:260px minmax(0,1fr)}.toc{display:none}.here{display:block;margin:0 0 26px;border-block:1px solid var(--line)}.here summary{padding:13px 0;font-weight:600;cursor:pointer;font-size:16px}.here ul{list-style:none;padding:0;margin:0 0 10px}.here li{margin:0}.here a{display:block;padding:10px 0;text-decoration:none;font-size:16.5px;line-height:1.35}}
 /* телефон */
