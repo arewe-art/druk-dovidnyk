@@ -1,0 +1,7 @@
+// згенеровано build.py: спершу мережа, без мережі збережена копія
+const V='druk-de7940b6',F=["./", "favicon.svg", "manifest.webmanifest", "icons/192.png", "style.css?v=de7940b6", "app.js?v=de7940b6", "search.json", "yak-pratsyuye-druk.html", "holovne-za-khvylynu.html", "budova-arkusha-i-vidstani.html", "formaty-i-rozmiry-failiv.html", "faily-shcho-dlya-choho.html", "rozdilnist-i-masshtab.html", "kolir.html", "shryfty-i-liniyi.html", "stikery-i-konturna-porizka.html", "sposoby-druku.html", "papir-i-plivka.html", "ozdoblennya.html", "eksport-iz-prohram.html", "cheklist-i-pytannya-do-drukarni.html", "typovi-pomylky.html", "slovnychok.html", "dzherela.html", "fonts/golos-cyrillic.woff2", "fonts/golos-latin.woff2", "fonts/geologica-cyrillic.woff2", "fonts/geologica-latin.woff2"];
+self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('druk-')&&x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==location.origin||!u.pathname.startsWith(new URL(self.registration.scope).pathname))return;
+ if(/\.(woff2|png|svg)$/.test(u.pathname)||u.search.startsWith('?v=')){e.respondWith(caches.match(r).then(h=>h||fetch(r)));return}
+ e.respondWith(fetch(r).catch(()=>caches.match(r,{ignoreSearch:true}).then(h=>h||(r.mode==='navigate'?caches.match('./'):Response.error()))))});

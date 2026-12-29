@@ -1,5 +1,5 @@
-"""Збирає index.html з dovidnyk.md. Запуск: py -3 -X utf8 src/build.py"""
-import re, html, math, pathlib
+"""Збирає сайт (сторінка на розділ) з dovidnyk.md. Запуск: py -3 -X utf8 src/build.py"""
+import re, html, math, pathlib, json, hashlib
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 md = (ROOT/'src/dovidnyk.md').read_text(encoding='utf8').split('\n')
 TR = dict(zip('абвгґдеєжзиіїйклмнопрстуфхцчшщьюя', 'a b v h g d e ye zh z y i yi i k l m n o p r s t u f kh ts ch sh shch _ yu ya'.split()))
@@ -24,6 +24,7 @@ IC = {'copy': '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5
  'link': '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1.500 1.500M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1.500-1.500"/>',
  'note': '<path d="M6 3h12v18l-6-4-6 4z"/>', 'menu': '<path d="M4 6h16M4 12h16M4 18h16"/>',
  'find': '<circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/>', 'x': '<path d="m6 6 12 12M18 6 6 18"/>',
+ 'more': '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', 'check': '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>', 'text': '<path d="M3 18 8 6l5 12M5 14h6M14 18l3.500-8 3.500 8M15.200 15.500h4.600"/>', 'left': '<path d="M19 12H5m6-6-6 6 6 6"/>', 'right': '<path d="M5 12h14m-6-6 6 6-6 6"/>',
  'pdf': '<path d="M12 4v11m-4.500-4 4.500 4.500 4.500-4.500M5 20h14"/>'}
 ic = lambda n: f'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">{IC[n]}</svg>'
 
@@ -48,7 +49,7 @@ def paper(c):
     return f'<div><svg viewBox="0 0 320 140" aria-hidden="true">{g}</svg><b>{"Крейдований" if c else "Офсетний, некрейдований"}</b><span>{"крапка чітка, колір яскравий" if c else "крапка ширша, колір спокійніший"}</span></div>'
 F5 = '<div class="two">' + paper(1) + paper(0) + '</div>'
 FIGS = [F1, F2, F3, F4, F5]
-CALC = '''<form class="calc" id="calc" onsubmit="return false"><h4>Порахувати розмір файлу</h4><div class="row">
+CALC = '''<form class="calc" id="calc" onsubmit="return false"><h3>Порахувати розмір файлу</h3><div class="row">
 <label>Виріб<select id="c-p"><option value="">Свій розмір</option><option value="90x50">Візитка 90 × 50</option><option value="99x210">Єврофлаєр 99 × 210</option><option value="105x148">A6 105 × 148</option><option value="148x210" selected>A5 148 × 210</option><option value="210x297">A4 210 × 297</option><option value="297x420">A3 297 × 420</option></select></label>
 <label>Ширина, мм<input id="c-w" type="number" inputmode="decimal" min="1" step="any" value="148"></label><label>Висота, мм<input id="c-h" type="number" inputmode="decimal" min="1" step="any" value="210"></label>
 <label>Вильоти, мм<input id="c-b" type="number" inputmode="decimal" min="0" step="any" value="2"></label><label>Роздільність, dpi<input id="c-d" type="number" inputmode="numeric" min="1" step="any" value="300"></label></div>
@@ -66,28 +67,26 @@ ORDER = '''Вітаю! Хочу замовити друк.
 
 Файл: PDF, CMYK, вильоти 2 мм. Підкажіть, будь ласка, чи підходять такі параметри і чи можна отримати пробний аркуш.'''
 # ---------- markdown ----------
-def tools(label):
-    return f'<span class="tools"><button type="button" data-a="copy" title="Копіювати текст" aria-label="Копіювати: {label}">{ic("copy")}</button><button type="button" data-a="note" title="Винести в нотатки" aria-label="Винести в нотатки: {label}">{ic("note")}</button><button type="button" data-a="link" title="Копіювати посилання" aria-label="Копіювати посилання: {label}">{ic("link")}</button></span>'
-out, toc, i, fig, sub, ch = [], [], 1, 0, False, False
+class Page: pass
+pages, cur, i, fig, sub = [], None, 1, 0, False
+def put(h): cur.out.append(h)
 def closesub():
     global sub
-    if sub: out.append('</div>'); sub = False
+    if sub: put('</section>'); sub = False
 while i < len(md):
     l = md[i]
     if not l.strip(): i += 1; continue
     if l.startswith('## '):
-        closesub()
-        if ch: out.append('</section>')
-        t = plain(l[3:]); s = slug(t); toc.append([s, t, []]); ch = True
-        out.append(f'<section class="ch" id="{s}"><h2 data-t="{t}">{t}{tools(t)}</h2>'); i += 1; continue
+        if cur: closesub()
+        cur = Page(); cur.t = plain(l[3:]); cur.id = slug(cur.t); cur.subs = []; cur.out = []; pages.append(cur); i += 1; continue
     if l.startswith('### '):
-        closesub(); t = plain(l[4:]); s = slug(t); toc[-1][2].append((s, t)); sub = True
-        out.append(f'<div class="sub" id="{s}"><h3 data-t="{t}">{t}{tools(t)}</h3>'); i += 1; continue
+        closesub(); t = plain(l[4:]); s = slug(t); cur.subs.append((s, t)); sub = True
+        put(f'<section class="sub" id="{s}" data-t="{t}"><div class="hd"><h2>{t}</h2><button type="button" class="more" data-more aria-haspopup="dialog" aria-label="Дії з розділом: {t}">{ic("more")}</button></div>'); i += 1; continue
     if l.startswith('*Diagram:'):
         cap = re.match(r'\*Diagram: (.+?) \(', l)[1]; i += 1
         while not md[i].strip(): i += 1
         while md[i].strip(): i += 1
-        out.append(f'<figure><figcaption>{inl(cap)}</figcaption>{FIGS[fig]}</figure>'); fig += 1; continue
+        put(f'<figure><figcaption>{inl(cap)}</figcaption>{FIGS[fig]}</figure>'); fig += 1; continue
     if l.startswith('|'):
         rows = []
         while i < len(md) and md[i].startswith('|'):
@@ -96,35 +95,61 @@ while i < len(md):
         cls = 'stack' if len(hd) > 2 else ''
         h = ''.join(f'<th scope="col">{inl(c)}</th>' for c in hd)
         b = ''.join('<tr>' + ''.join(f'<td data-l="{plain(hd[n])}">{inl(c)}</td>' for n, c in enumerate(r)) + '</tr>' for r in body)
-        out.append(f'<div class="tbl"><table class="{cls}"><thead><tr>{h}</tr></thead><tbody>{b}</tbody></table><button type="button" class="btn small" data-a="table">Копіювати таблицю</button></div>')
-        if toc[-1][1].startswith('Формати') : out.append(CALC)
+        put(f'<div class="tbl"><table class="{cls}"><thead><tr>{h}</tr></thead><tbody>{b}</tbody></table><button type="button" class="lnk" data-a="table">Копіювати таблицю</button></div>')
+        if cur.t.startswith('Формати'): put(CALC)
         continue
     m = re.match(r'(- \[[ x]\] |- |\d+\. )', l)
     if m:
         kind = 'check' if '[' in m[1] else 'ul' if m[1][0] == '-' else 'ol'; items = []
         while i < len(md) and (mm := re.match(r'(- \[[ x]\] |- |\d+\. )(.*)', md[i])): items.append(mm[2]); i += 1
         if kind == 'check':
-            out.append('<div class="chk"><p class="cnt"><b id="chk-n">0 з %d</b><button type="button" class="btn small" id="chk-r">Зняти галочки</button></p><ul>' % len(items) + ''.join(f'<li><label for="ck{n}"><input type="checkbox" id="ck{n}"><span>{inl(x)}</span></label></li>' for n, x in enumerate(items)) + '</ul></div>')
-        else: out.append(f'<{kind}>' + ''.join(f'<li>{inl(x)}</li>' for x in items) + f'</{kind}>')
-        if toc[-1][2] and toc[-1][2][-1][1].startswith('Що запитати'): out.append('<button type="button" class="btn" data-a="copysub">Копіювати всі питання</button>')
+            put('<div class="chk"><p class="cnt"><b id="chk-n">0 з %d</b><button type="button" class="lnk" id="chk-r">Зняти галочки</button></p><ul>' % len(items) + ''.join(f'<li><label for="ck{n}"><input type="checkbox" id="ck{n}"><span>{inl(x)}</span></label></li>' for n, x in enumerate(items)) + '</ul></div>')
+        else: put(f'<{kind}>' + ''.join(f'<li>{inl(x)}</li>' for x in items) + f'</{kind}>')
+        if cur.subs and cur.subs[-1][1].startswith('Що запитати'): put('<button type="button" class="btn" data-a="sub">Копіювати всі питання</button>')
         continue
     par = []
     while i < len(md) and md[i].strip() and not re.match(r'(#|\||- |\d+\. |\*Diagram)', md[i]): par.append(md[i].rstrip('\\')); i += 1
     if not par: raise SystemExit(f'рядок {i}: {md[i]!r}')
-    out.append(f'<p>{inl(" ".join(par))}</p>')
-    if toc[-1][2] and toc[-1][2][-1][1].startswith('Що написати'):
-        out.append(f'<div class="tpl"><h4>Шаблон листа</h4><pre id="tpl">{ORDER}</pre><button type="button" class="btn" data-a="tpl">Копіювати шаблон</button></div>')
-closesub(); out.append('</section>')
+    put(f'<p>{inl(" ".join(par))}</p>')
+    if cur.subs and cur.subs[-1][1].startswith('Що написати'):
+        put(f'<div class="tpl"><h3>Шаблон листа</h3><pre id="tpl">{ORDER}</pre><button type="button" class="btn" data-a="tpl">Копіювати шаблон</button></div>')
+closesub()
 assert fig == 5, fig
-GROUPS = [('Основи', 3), ('Файл', 5), ('Виробництво', 2), ('Здача в друк', 3), ('Довідка', 2)]
-assert sum(n for _, n in GROUPS) == len(toc), [t[1] for t in toc]
-nav, n = '', 0
-for g, c in GROUPS:
-    nav += f'<h2>{g}</h2><ul>'
-    for s, t, subs in toc[n:n+c]:
-        nav += f'<li><a href="#{s}">{t}</a>' + ('<ul>' + ''.join(f'<li><a href="#{a}">{b}</a></li>' for a, b in subs) + '</ul>' if subs else '') + '</li>'
-    nav += '</ul>'; n += c
-ids = {t: s for s, t, _ in toc}; [ids.setdefault(b, a) for _, _, ss in toc for a, b in ss]
+# групи меню й короткий опис кожного розділу для головної
+GROUPS = [('Основи', ['Фарба, крапки й шлях від файлу до виробу', 'Вісім правил, якщо часу мало', 'Вильоти, безпечна зона, мітки']),
+ ('Файл', ['Готові розміри й калькулятор', 'PDF, TIFF, SVG та як називати файли', 'Скільки пікселів потрібно', 'CMYK, Pantone, профілі, чорний', 'Найменший текст і найтонша лінія']),
+ ('Виробництво', ['Надріз, вирізка, контур, відстані', 'Офсет, цифра, УФ, шовкотрафарет', 'Крейдований, офсетний, самоклейка, вініл', 'Ламінація, лак, фольга, згини']),
+ ('Здача в друк', ['Affinity, Illustrator, Photoshop, Corel', 'Галочки, питання й шаблон листа', 'Симптом, причина, рішення']),
+ ('Довідка', ['Слова, які почуєш у друкарні', 'Звідки взято цифри'])]
+flat = [(g, d) for g, ds in GROUPS for d in ds]
+assert len(flat) == len(pages), [p.t for p in pages]
+for p, (g, d) in zip(pages, flat): p.g, p.d, p.url = g, d, p.id + '.html'
+HREF = {}
+for p in pages:
+    HREF[p.t] = p.url
+    for s, t in p.subs: HREF.setdefault(t, f'{p.url}#{s}')
+# ---------- підказки до термінів: ставляться під час збірки, на сторінці нічого не перемальовується ----------
+A = '[а-яіїєґ]*'
+TERMS = [(f'вильот{A}', 'Вильоти', 'Запас фону за лінією обрізу, зазвичай 2–3 мм. Його друкують і зрізають.', 'Вильоти'), (f'безпечн{A} зон{A}', 'Безпечна зона', 'Внутрішній відступ від обрізу. Усе важливе лежить усередині неї.', 'Безпечна зона'), (f'ліні{A} обрізу', 'Лінія обрізу', 'Де закінчується готовий виріб.', 'Обрізний формат'), ('CMYK', 'CMYK', 'Чотири фарби друку: блакитна, пурпурова, жовта й чорна.', 'CMYK'), (r'spot(?:-кольор\w*|-колір)?', 'Spot-колір', 'Окремий канал із власною назвою: спеціальна фарба або команда, наприклад «різати».', 'Spot-колір'), ('Pantone', 'Pantone', 'Каталог готових фарб із номерами.', 'Pantone'), ('overprint', 'Overprint', 'Друк поверх нижнього кольору, без вирізання фону під об’єктом.', 'Overprint, білило й лак'), ('K100', 'K100', 'Лише чорна фарба на 100 %, без блакитної, пурпурової й жовтої.', 'Насичений чорний'), (f'сум{A} фарб', 'Сума фарб, TAC', 'Скільки фарби лягає в одну точку, якщо скласти чотири числа CMYK.', 'Сума фарб'), (f'профіл{A}', 'Профіль', 'Описує, який колір дає ця фарба на цьому папері.', 'Профілі'), ('dpi', 'dpi', 'Скільки точок зображення припадає на дюйм, тобто на 25,4 мм.', 'PPI, DPI і LPI'), ('растр(?:овий|ова|ове|ового|і|у|ом)?', 'Растр', 'Зображення з пікселів. Якщо збільшити, стає нечітким.', 'Растр'), (f'вектор{A}', 'Вектор', 'Графіка з ліній за координатами. Чітка в будь-якому розмірі.', 'Вектор'), ('крив(?:і|их)', 'Криві', 'Текст, перетворений на векторні форми. Шрифт уже не потрібен.', 'Шрифти й лінії'), (f'ламінаці{A}', 'Ламінація', 'Тонка прозора плівка поверх друку. Захищає від води й подряпин.', 'Ламінація'), (f'біг(?:уванн{A}|увати)', 'Бігування', 'Продавлена канавка, щоб щільний папір згинався рівно.', 'Бігування'), (f'крейдован{A}', 'Крейдований папір', 'Папір із гладким мінеральним шаром. Фарба лишається зверху, тому колір яскравий.', 'Крейдований папір'), (f'підкладк{A}', 'Підкладка', 'Папір, з якого знімають наліпку.', 'З чого складається наліпка'), (f'плотер{A}', 'Плотер', 'Машина з ножем, яка ріже за векторною лінією.', 'Плотер і його мітки'), ('kiss cut', 'Kiss cut', 'Надріз плівки, підкладка лишається цілою.', 'Kiss cut'), ('die cut', 'Die cut', 'Різ наскрізь, разом із підкладкою.', 'Die cut'), ('RIP', 'RIP', 'Програма, що перетворює файл на растрові крапки для машини.', 'Шлях від файлу до готового виробу'), (f'білил{A}', 'Білило', 'Окрема біла фарба для прозорих і кольорових матеріалів.', 'Overprint, білило й лак'), ('муар', 'Муар', 'Небажаний візерунок від накладання растрових сіток.', 'Як із чотирьох фарб виходять відтінки')]
+RX = re.compile(r'(?<![\w])(?:' + '|'.join(f'({t[0]})' for t in TERMS) + r')(?![\w])', re.I)
+def terms(p):
+    if p.g == 'Довідка' or p.t == 'Типові помилки': return ''.join(p.out)
+    seen, stack, o = set(), [], []
+    for tok in re.split(r'(<[^>]+>)', ''.join(p.out)):
+        if tok.startswith('<'):
+            m = re.match(r'<(/?)([a-z0-9]+)', tok, re.I)
+            if m and m[1]:
+                while stack and stack.pop()[0] != m[2]: pass
+            elif m and m[2] not in ('input', 'br', 'img') and not tok.endswith('/>'): stack.append((m[2], tok))
+            o.append(tok); continue
+        names = {s[0] for s in stack}
+        if not names & {'p', 'li', 'td'} or names & {'a', 'code', 'button', 'figure', 'label', 'form', 'pre', 'h2', 'th'}: o.append(tok); continue
+        def f(m):
+            k = next(n for n, g in enumerate(m.groups()) if g is not None); t = TERMS[k]; h = HREF[t[3]]
+            if k in seen or h.split('#')[0] == p.url: return m[0]
+            seen.add(k); return f'<span class="term" role="button" tabindex="0" data-n="{t[1]}" data-d="{html.escape(t[2])}" data-h="{h}">{m[0]}</span>'
+        o.append(RX.sub(f, tok))
+    return ''.join(o)
 # ---------- обкладинка: справжні растрові сітки під різними кутами ----------
 def disc(cx, cy, R, ang, col):
     p, a = 13.5, math.radians(ang); ca, sa = math.cos(a), math.sin(a); o = []
@@ -140,20 +165,80 @@ hero = f'''<svg class="sheet" viewBox="0 0 560 600" role="img" aria-label="Др�
 <path d="M44 14v22M14 44h22M504 14v22M534 44h-22M44 572v-22M14 542h22M504 572v-22M534 542h-22" stroke="#161616" stroke-width="1.500"/>{reg(274,25)}{reg(25,293)}{reg(523,293)}
 <g font-size="17" font-weight="700" fill="#161616"><text x="404" y="112">жовта, Y</text><text x="54" y="516">блакитна, C</text><text x="494" y="516" text-anchor="end">пурпурова, M</text></g>
 <g transform="translate(214 556)"><rect width="30" height="20" fill="#00a5e3"/><rect x="30" width="30" height="20" fill="#e5007e"/><rect x="60" width="30" height="20" fill="#ffe000"/><rect x="90" width="30" height="20" fill="#161616"/></g></svg>'''
-ver = __import__('hashlib').md5((ROOT/'style.css').read_bytes()+(ROOT/'app.js').read_bytes()).hexdigest()[:8]
-go = lambda t: '#' + ids[t]
-page = f'''<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Довідник з друку</title>
-<meta name="description" content="Як працює друк і як підготувати файл, щоб його не повернули: вильоти, папір, колір, наліпки, чекліст."><meta property="og:title" content="Довідник з друку"><meta property="og:description" content="Як працює друк і як підготувати файл, щоб його не повернули."><meta property="og:image" content="https://arewe-art.github.io/druk-dovidnyk/og.png"><meta property="og:type" content="website">
-<link rel="icon" href="favicon.svg"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geologica:wght@600;800&family=Golos+Text:wght@400;600;700&display=swap"><link rel="stylesheet" href="style.css?v={ver}"></head><body>
-<a class="skip" href="#{toc[0][0]}">До тексту</a>
-<header class="bar"><button type="button" id="b-menu" class="tb only-m" aria-expanded="false" aria-controls="nav">{ic("menu")}<span>Зміст</span></button><a class="home" href="#top">Довідник з друку</a><button type="button" id="b-find" class="tb find">{ic("find")}<span>Пошук</span></button><span class="size" role="group" aria-label="Розмір тексту"><button type="button" id="b-less" class="tb" aria-label="Менший текст">А−</button><button type="button" id="b-more" class="tb" aria-label="Більший текст">А+</button></span><button type="button" id="b-notes" class="tb">{ic("note")}<span>Нотатки</span> <b id="n-n" hidden>0</b></button><a class="tb pdf" href="dovidnyk-z-druku.pdf" download>{ic("pdf")}<span>PDF</span></a><i id="prog"></i></header>
-<div class="hero" id="top"><div class="hero-t"><h1>Як підготувати файл до друку</h1><p>Від того, як фарба лягає на папір, до листа в друкарню. Без попередніх знань.</p>
-<nav class="start" aria-label="З чого почати"><a href="{go("Як працює друк")}"><b>Я вперше про це читаю</b>Почати з основ</a><a href="{go("Чекліст і питання до друкарні")}"><b>Здаю файл сьогодні</b>Одразу до чекліста</a><a href="{go("Стікери й контурна порізка")}"><b>Роблю наліпки</b>Контур і відстані</a><a href="{go("Типові помилки")}"><b>Файл повернули</b>Знайти причину</a></nav></div>{hero}</div>
-<div class="wrap"><nav id="nav" aria-label="Зміст">{nav}</nav><main>{"".join(out)}</main></div>
-<footer><p>Вимоги друкарень різняться, тому перед замовленням звір цифри зі своєю.</p><p><a href="dovidnyk-z-druku.pdf" download>Завантажити PDF</a><a href="src/dovidnyk.md" download>Завантажити текст</a><span>Оновлено 29 грудня 2026</span></p></footer>
-<div id="sel" hidden><button type="button" id="s-copy">{ic("copy")}Копіювати</button><button type="button" id="s-note">{ic("note")}У нотатки</button></div><div id="tip" role="tooltip" hidden></div><div id="toast" role="status"></div>
-<dialog id="d-find" aria-label="Пошук"><form method="dialog"><input id="q" type="search" placeholder="Наприклад, вильоти" aria-label="Що шукати" autocomplete="off"><button class="tb" aria-label="Закрити">{ic("x")}</button></form><div id="res"></div></dialog>
-<dialog id="d-notes" aria-label="Нотатки"><form method="dialog"><h2>Нотатки</h2><button class="tb" aria-label="Закрити">{ic("x")}</button></form><div id="list"></div><p class="acts"><button type="button" class="btn" id="n-copy">Копіювати все</button><button type="button" class="btn" id="n-save">Завантажити</button><button type="button" class="btn" id="n-clear">Очистити</button></p></dialog>
-<script>const IDS={__import__("json").dumps(ids, ensure_ascii=False)}</script><script src="app.js?v={ver}"></script></body></html>'''
-(ROOT/'index.html').write_text(page, encoding='utf8', newline='\n')
-print('ok', len(page), len(toc), 'розділів', sum(len(t[2]) for t in toc), 'підрозділів')
+
+ver = hashlib.md5(b''.join((ROOT/f).read_bytes() for f in ('style.css', 'app.js')) + '\n'.join(md).encode() + pathlib.Path(__file__).read_bytes()).hexdigest()[:8]
+SITE = 'https://arewe-art.github.io/druk-dovidnyk/'
+def menu(now=None):
+    h = f'<a class="m-home" href="./"{"" if now else " aria-current=page"}>Головна</a>'
+    for g, _ in GROUPS:
+        h += f'<h2>{g}</h2><ul>' + ''.join(f'<li><a href="{p.url}"{" aria-current=page" if p is now else ""}>{p.t}</a></li>' for p in pages if p.g == g) + '</ul>'
+    return h
+CHK = next(p for p in pages if p.t.startswith('Чекліст'))
+EARLY = "<script>try{var d=document.documentElement,g=function(k){return JSON.parse(localStorage.getItem('druk-'+k))},t=g('theme'),f=g('fs');if(t)d.dataset.theme=t;if(f)d.style.setProperty('--k',1+f*.09)}catch(e){}</script>"
+def shell(title, desc, url, body, now=None, cls=''):
+    tab = lambda i, h, n, id, on='': f'<a href="{h}" id="{id}"{on}>{ic(i)}<span>{n}</span></a>'
+    here = ' aria-current="page"' if now is CHK else ''
+    return f"""<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>{title}</title><meta name="description" content="{desc}">
+<meta property="og:title" content="{title}"><meta property="og:description" content="{desc}"><meta property="og:image" content="{SITE}og.png"><meta property="og:type" content="website"><link rel="canonical" href="{SITE}{url}">
+<link rel="icon" href="favicon.svg"><link rel="apple-touch-icon" href="icons/180.png"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#ffe000">
+{"".join(f'<link rel="preload" href="fonts/{f}.woff2" as="font" type="font/woff2" crossorigin>' for f in ("golos-cyrillic", "geologica-cyrillic", "golos-latin"))}<link rel="stylesheet" href="style.css?v={ver}">{EARLY}
+<script type="speculationrules">{{"prefetch":[{{"where":{{"href_matches":"/*.html"}},"eagerness":"moderate"}}]}}</script></head><body class="{cls}">
+<a class="skip" href="#text">До тексту</a>
+<header class="bar"><a class="home" href="./">Довідник з друку</a><a class="tb find" href="./#zmist" data-open="d-find">{ic("find")}<span>Пошук</span></a><a class="tb" href="./#zmist" data-open="d-notes">{ic("note")}<span>Нотатки</span> <b class="nn" hidden>0</b></a><a class="tb" href="dovidnyk-z-druku.pdf" data-open="d-view">{ic("text")}<span>Вигляд</span></a></header>
+{body}
+<nav class="tabs" aria-label="Швидкі дії">{tab("menu", "./#zmist", "Зміст", "t-nav", ' data-open="d-nav"')}{tab("find", "./#zmist", "Пошук", "t-find", ' data-open="d-find"')}{tab("check", CHK.url, "Чекліст", "t-chk", here)}<a href="./#zmist" id="t-notes" data-open="d-notes">{ic("note")}<span>Нотатки</span><b class="nn" hidden>0</b></a>{tab("text", "dovidnyk-z-druku.pdf", "Вигляд", "t-view", ' data-open="d-view"')}</nav>
+<div id="sel" hidden><button type="button" id="s-copy">{ic("copy")}Копіювати</button><button type="button" id="s-note">{ic("note")}У нотатки</button></div><div id="toast" role="status"></div>
+<dialog id="d-nav" class="full" aria-label="Зміст"><div class="dh"><b>Зміст</b><button type="button" class="tb" data-x aria-label="Закрити">{ic("x")}</button></div><nav class="side dlg" aria-label="Усі розділи">{menu(now)}</nav></dialog>
+<dialog id="d-find" class="full" aria-label="Пошук"><div class="dh"><input id="q" type="search" enterkeyhint="search" placeholder="Що шукаєш? Наприклад, вильоти" aria-label="Що шукати" autocomplete="off"><button type="button" class="tb" data-x aria-label="Закрити">{ic("x")}</button></div><div id="res"></div></dialog>
+<dialog id="d-notes" class="full right" aria-label="Нотатки"><div class="dh"><b>Нотатки</b><button type="button" class="tb" data-x aria-label="Закрити">{ic("x")}</button></div><div id="list"></div><p class="acts"><button type="button" class="btn" id="n-copy">Копіювати все</button><button type="button" class="btn" id="n-save">Завантажити</button><button type="button" class="btn" id="n-clear">Очистити</button></p></dialog>
+<dialog id="d-view" class="sheet-d" aria-label="Вигляд"><div class="dh"><b>Вигляд</b><button type="button" class="tb" data-x aria-label="Закрити">{ic("x")}</button></div><div class="in"><p class="lb">Розмір тексту</p><div class="seg" id="v-fs"><button type="button" data-v="-1">Менший</button><button type="button" data-v="0">Звичайний</button><button type="button" data-v="2">Більший</button><button type="button" data-v="4">Великий</button></div><p class="lb">Тема</p><div class="seg" id="v-th"><button type="button" data-v="">Як на пристрої</button><button type="button" data-v="light">Світла</button><button type="button" data-v="dark">Темна</button></div><p class="lb">Забрати з собою</p><p class="get"><a class="btn" href="dovidnyk-z-druku.pdf" download>Завантажити PDF</a><button type="button" class="btn" id="v-app" hidden>Встановити на телефон</button></p><p class="hint" id="v-ios" hidden>Щоб додати на екран iPhone, натисни «Поділитися», а тоді «На початковий екран».</p></div></dialog>
+<dialog id="d-tip" class="sheet-d" aria-label="Пояснення терміна"><div class="dh"><b id="tip-n"></b><button type="button" class="tb" data-x aria-label="Закрити">{ic("x")}</button></div><div class="in"><p id="tip-d"></p><p class="get"><a class="btn" id="tip-h" href="./">Читати докладніше</a></p></div></dialog>
+<dialog id="d-more" class="sheet-d" aria-label="Дії з розділом"><div class="dh"><b id="more-n"></b><button type="button" class="tb" data-x aria-label="Закрити">{ic("x")}</button></div><div class="in list"><button type="button" data-do="copy">{ic("copy")}Копіювати текст</button><button type="button" data-do="note">{ic("note")}Додати в нотатки</button><button type="button" data-do="link">{ic("link")}Копіювати посилання</button></div></dialog>
+<script src="app.js?v={ver}"></script></body></html>"""
+def article(p):
+    return f'<article id="{p.id}" data-t="{p.t}"><h1>{p.t}</h1>'
+for n, p in enumerate(pages):
+    toc = ''.join(f'<li><a href="#{s}">{t}</a></li>' for s, t in p.subs)
+    many = len(p.subs) > 1
+    pv = pages[n-1] if n else None; nx = pages[n+1] if n+1 < len(pages) else None
+    acts = f'<p class="page-acts"><button type="button" class="lnk" data-a="page">{ic("copy")}Копіювати сторінку</button><button type="button" class="lnk" data-a="pagenote">{ic("note")}У нотатки</button></p>'
+    inner = f'<details class="here"><summary>На цій сторінці</summary><ul>{toc}</ul></details>' if many else ''
+    pn = '<nav class="pn" aria-label="Сусідні розділи">' + (f'<a class="pv" href="{pv.url}">{ic("left")}<span>Назад<b>{pv.t}</b></span></a>' if pv else '<span></span>') + (f'<a class="nx" href="{nx.url}"><span>Далі<b>{nx.t}</b></span>{ic("right")}</a>' if nx else f'<a class="nx" href="./"><span>Кінець довідника<b>На головну</b></span>{ic("right")}</a>') + '</nav>'
+    body = f'<div class="wrap"><nav class="side" id="side" aria-label="Розділи">{menu(p)}</nav><script>{{const s=document.getElementById("side"),a=s.querySelector("[aria-current]");s.scrollTop=Math.max(0,a.offsetTop-s.clientHeight/2)}}</script><main id="text"><p class="crumb">{p.g}, розділ {n+1} з {len(pages)}</p>{article(p)}{acts}{inner}{terms(p)}</article>{pn}</main><aside class="toc">{f"<h2>На цій сторінці</h2><ul>{toc}</ul>" if many else ""}</aside></div>'
+    (ROOT/p.url).write_text(shell(f'{p.t} · Довідник з друку', p.d + '.', p.url, body, p, 'doc'), encoding='utf8', newline='\n')
+# ---------- головна ----------
+OLD = json.loads((ROOT/'src/old_links.json').read_text(encoding='utf8')) if (ROOT/'src/old_links.json').exists() else {}
+where = {s: p.url if s == p.id else f'{p.url}#{s}' for p in pages for s in [p.id] + [a for a, _ in p.subs]}
+where.update({k: where[v] for k, v in OLD.items()})
+go = lambda t: HREF[t]
+cards = ''.join(f'<section><h2>{g}</h2><ul>' + ''.join(f'<li><a href="{p.url}"><b>{p.t}</b>{p.d}</a></li>' for p in pages if p.g == g) + '</ul></section>' for g, _ in GROUPS)
+home = f"""<script>{{const m={json.dumps(where)},h=location.hash.slice(1);if(m[h])location.replace(m[h])}}</script>
+<div class="hero"><div class="hero-t"><h1>Як підготувати файл до друку</h1><p>Від того, як фарба лягає на папір, до листа в друкарню. Без попередніх знань.</p>
+<nav class="start" aria-label="З чого почати"><a href="{go("Як працює друк")}" id="begin"><b>Я вперше про це читаю</b><span>Почати з основ</span></a><a href="{CHK.url}"><b>Здаю файл сьогодні</b><span>Одразу до чекліста</span></a><a href="{go("Стікери й контурна порізка")}"><b>Роблю наліпки</b><span>Контур і відстані</span></a><a href="{go("Типові помилки")}"><b>Файл повернули</b><span>Знайти причину</span></a></nav></div>{hero}</div>
+<main class="hub" id="text"><h2 id="zmist">Усі розділи</h2><p id="cont" hidden></p><script>try{{const l=JSON.parse(localStorage.getItem("druk-last"));if(l&&/^[a-z0-9-]+\\.html$/.test(l.u)){{const c=document.getElementById("cont"),a=document.createElement("a");a.href=l.u;a.textContent=l.t;c.append("Минулого разу: ",a);c.hidden=false}}}}catch(e){{}}</script><div class="cards">{cards}</div></main>
+<footer><p>Вимоги друкарень різняться, тому перед замовленням звір цифри зі своєю.</p><p><a href="dovidnyk-z-druku.pdf" download>Завантажити PDF</a><a href="src/dovidnyk.md" download>Завантажити текст</a><span>Оновлено 29 грудня 2026</span></p></footer>"""
+(ROOT/'index.html').write_text(shell('Довідник з друку', 'Як працює друк і як підготувати файл, щоб його не повернули: вильоти, папір, колір, наліпки, чекліст.', '', home, None, 'is-home'), encoding='utf8', newline='\n')
+# ---------- пошук, офлайн, друк ----------
+idx = []
+for p in pages:
+    full = ''.join(p.out); parts = re.split(r'(?=<section class="sub")', full)
+    for q in parts:
+        m = re.match(r'<section class="sub" id="([^"]+)" data-t="([^"]+)"', q)
+        q = re.sub(r'<div class="hd">.*?</div>|<button.*?</button>|<form.*?</form>|<svg.*?</svg>', ' ', q, flags=re.S)
+        b = html.unescape(re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', q))).strip()
+        if m: idx.append([f'{p.url}#{m[1]}', m[2], p.t, b])
+        else: idx.append([p.url, p.t, p.g, b])
+(ROOT/'search.json').write_text(json.dumps(idx, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
+files = ['./', 'favicon.svg', 'manifest.webmanifest', 'icons/192.png', f'style.css?v={ver}', f'app.js?v={ver}', 'search.json'] + [p.url for p in pages] + [f'fonts/{f}.woff2' for f in ('golos-cyrillic', 'golos-latin', 'geologica-cyrillic', 'geologica-latin')]
+(ROOT/'sw.js').write_text(f"""// згенеровано build.py: спершу мережа, без мережі збережена копія
+const V='druk-{ver}',F={json.dumps(files)};
+self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('druk-')&&x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{{const r=e.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==location.origin||!u.pathname.startsWith(new URL(self.registration.scope).pathname))return;
+ if(/\\.(woff2|png|svg)$/.test(u.pathname)||u.search.startsWith('?v=')){{e.respondWith(caches.match(r).then(h=>h||fetch(r)));return}}
+ e.respondWith(fetch(r).catch(()=>caches.match(r,{{ignoreSearch:true}}).then(h=>h||(r.mode==='navigate'?caches.match('./'):Response.error()))))}});
+""", encoding='utf8', newline='\n')
+(ROOT/'manifest.webmanifest').write_text(json.dumps({'name': 'Довідник з друку', 'short_name': 'Друк', 'lang': 'uk', 'start_url': './', 'scope': './', 'display': 'standalone', 'background_color': '#ffe000', 'theme_color': '#ffe000', 'icons': [{'src': 'icons/192.png', 'sizes': '192x192', 'type': 'image/png'}, {'src': 'icons/512.png', 'sizes': '512x512', 'type': 'image/png'}, {'src': 'icons/512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}]}, ensure_ascii=False), encoding='utf8')
+(ROOT/'src/print.html').write_text(f'<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>Довідник з друку</title><link rel="stylesheet" href="../style.css"></head><body class="book"><div class="hero"><div class="hero-t"><h1>Як підготувати файл до друку</h1><p>Від того, як фарба лягає на папір, до листа в друкарню.</p></div>{hero}</div><div class="book-toc"><h2>Зміст</h2><ol>' + ''.join(f'<li><a href="#{p.id}">{p.t}</a></li>' for p in pages) + '</ol></div>' + ''.join(article(p) + ''.join(p.out) + '</article>' for p in pages) + '</body></html>', encoding='utf8', newline='\n')
+missing = [x for x in OLD if x not in where]
+print('ok', ver, len(pages), 'сторінок', sum(len(p.subs) for p in pages), 'підрозділів', len(idx), 'у пошуку')
