@@ -79,6 +79,10 @@ if(/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone)$('#v-ios').hi
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 $$('.here a').forEach(a=>a.addEventListener('click',()=>a.closest('details').open=false));
 
+// дотик: клік не настає, якщо палець гортав, тому колір з'являється лише від натискання
+if(!matchMedia('(hover:hover) and (pointer:fine)').matches){const clr=()=>$$('.tap').forEach(x=>x.classList.remove('tap'));addEventListener('pageshow',clr);
+document.addEventListener('click',e=>{const b=e.target.closest('.tiles a,.chips a,.start a,.cards a,.pn a,.btn,.asks button,.side a,.list button');if(!b)return;clr();b.classList.add('tap');setTimeout(()=>b.classList.remove('tap'),b.matches('a')?900:220)},true)}
+
 // зсув ножа
 const cut=$('#cut');if(cut){const mv=()=>{const v=+cut.value,a=String(Math.abs(v)).replace('.',',');$$('.knife').forEach(k=>k.style.transform=`translateX(${v*14}px)`);$('#cut-o').textContent=v?`${a} мм ${v>0?'праворуч':'ліворуч'}`:'точно по лінії';$('#cut-a').textContent=v?`біла смуга ${a} мм`:'пощастило: ніж пройшов ідеально';$('#cut-b').textContent=v?'фону вистачає, зсуву не видно':'усе рівно'};cut.oninput=mv;mv()}
 // калькулятор
