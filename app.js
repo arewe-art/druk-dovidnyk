@@ -46,7 +46,7 @@ on('main','click',e=>{const x=e.target.closest('.term');if(x&&!getSelection().to
  const m=e.target.closest('[data-more]');if(m){sec=m.closest('.sub');$('#more-n').textContent=sec.dataset.t;return open($('#d-more'))}
  const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
  if(a==='page')copy(text(art),'Сторінку скопійовано');if(a==='pagenote')add(text(art),art);if(a==='sub')copy(text(b.closest('.sub')),'Питання скопійовано');
- if(a==='table')copy(tsv($('table',b.parentElement)),'Таблицю скопійовано, її можна вставити в Excel');if(a==='from')copy($('#'+b.dataset.from).textContent,'Інструкцію скопійовано');if(a==='ask')copy(b.textContent,'Запитання скопійовано');if(a==='tpl')copy($('#tpl').textContent,'Шаблон скопійовано')});
+ if(a==='table')copy(tsv($('table',b.parentElement)),'Таблицю скопійовано, її можна вставити в Excel');if(a==='from')copy($('#'+b.dataset.from).textContent,b.dataset.from==='ins'?'Інструкцію скопійовано':'Скопійовано, тепер встав у ChatGPT');if(a==='pre')copy($('pre',b.parentElement).textContent);if(a==='ask')copy(b.textContent,'Запитання скопійовано');if(a==='tpl')copy($('#tpl').textContent,'Шаблон скопійовано')});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('.term')){e.preventDefault();tip(e.target)}if(e.key==='/'&&!e.target.matches('input,select,textarea')&&!$('dialog[open]')){e.preventDefault();find()}});
 on('#d-more','click',e=>{const d=e.target.closest('[data-do]')?.dataset.do;if(!d)return;const s=sec;hideAll();if(history.state?.dlg)history.back();
  if(d==='copy')copy(text(s),'Текст скопійовано');if(d==='note')add(text(s),s);if(d==='link')copy(full(link(s)),'Посилання скопійовано')});

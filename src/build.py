@@ -15,7 +15,7 @@ def inl(t):
     keep = []
     def k(h): keep.append(h); return f'\x00{len(keep)-1}\x00'
     t = re.sub(r'`([^`]+)`', lambda m: k(f'<code>{html.escape(m[1])}</code>'), t)
-    t = re.sub(r'\[([^\]]+)\]\((?:<([^>]+)>|([^)\s]+))\)', lambda m: k(f'<a href="{html.escape(m[2] or m[3])}" target="_blank" rel="noopener">') + m[1] + k('</a>'), t)
+    t = re.sub(r'\[([^\]]+)\]\((?:<([^>]+)>|([^)\s]+))\)', lambda m: k(f'<a href="{html.escape(m[2] or m[3])}"' + (' target="_blank" rel="noopener">' if (m[2] or m[3]).startswith('http') else '>')) + m[1] + k('</a>'), t)
     t = html.escape(t, quote=False)
     t = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', t)
     return re.sub(r'\x00(\d+)\x00', lambda m: keep[int(m[1])], t)
@@ -24,7 +24,7 @@ IC = {'copy': '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5
  'link': '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700l-1.500 1.500M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700l1.500-1.500"/>',
  'note': '<path d="M6 3h12v18l-6-4-6 4z"/>', 'menu': '<path d="M4 6h16M4 12h16M4 18h16"/>',
  'find': '<circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/>', 'x': '<path d="m6 6 12 12M18 6 6 18"/>',
- 'more': '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', 'check': '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>', 'text': '<path d="M3 18 8 6l5 12M5 14h6M14 18l3.500-8 3.500 8M15.200 15.500h4.600"/>', 'left': '<path d="M19 12H5m6-6-6 6 6 6"/>', 'right': '<path d="M5 12h14m-6-6 6 6-6 6"/>',
+ 'more': '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', 'home': '<path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/>', 'chat': '<path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8 9h8M8 12h5"/>', 'check': '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>', 'text': '<path d="M3 18 8 6l5 12M5 14h6M14 18l3.500-8 3.500 8M15.200 15.500h4.600"/>', 'left': '<path d="M19 12H5m6-6-6 6 6 6"/>', 'right': '<path d="M5 12h14m-6-6 6 6-6 6"/>',
  'pdf': '<path d="M12 4v11m-4.500-4 4.500 4.500 4.500-4.500M5 20h14"/>'}
 ic = lambda n: f'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">{IC[n]}</svg>'
 
@@ -82,6 +82,10 @@ while i < len(md):
     if l.startswith('### '):
         closesub(); t = plain(l[4:]); s = slug(t); cur.subs.append((s, t)); sub = True
         put(f'<section class="sub" id="{s}" data-t="{t}"><div class="hd"><h2>{t}</h2><button type="button" class="more" data-more aria-haspopup="dialog" aria-label="Дії з розділом: {t}">{ic("more")}</button></div>'); i += 1; continue
+    if l.startswith('```'):
+        buf = []; i += 1
+        while not md[i].startswith('```'): buf.append(md[i]); i += 1
+        i += 1; put(f'<div class="tpl"><pre>{html.escape(chr(10).join(buf), quote=False)}</pre><button type="button" class="btn" data-a="pre">Копіювати текст</button></div>'); continue
     if l.startswith('*Diagram:'):
         cap = re.match(r'\*Diagram: (.+?) \(', l)[1]; i += 1
         while not md[i].strip(): i += 1
@@ -108,7 +112,7 @@ while i < len(md):
         if cur.subs and cur.subs[-1][1].startswith('Що запитати'): put('<button type="button" class="btn" data-a="sub">Копіювати всі питання</button>')
         continue
     par = []
-    while i < len(md) and md[i].strip() and not re.match(r'(#|\||- |\d+\. |\*Diagram)', md[i]): par.append(md[i].rstrip('\\')); i += 1
+    while i < len(md) and md[i].strip() and not re.match(r'(#|\||- |\d+\. |\*Diagram|```)', md[i]): par.append(md[i].rstrip('\\')); i += 1
     if not par: raise SystemExit(f'рядок {i}: {md[i]!r}')
     put(f'<p>{inl(" ".join(par))}</p>')
     if cur.subs and cur.subs[-1][1].startswith('Що написати'):
@@ -116,9 +120,11 @@ while i < len(md):
 closesub()
 assert fig == 5, fig
 # групи меню й короткий опис кожного розділу для головної
-GROUPS = [('Основи', ['Фарба, крапки й шлях від файлу до виробу', 'Вісім правил, якщо часу мало', 'Вильоти, безпечна зона, мітки']),
+GROUPS = [('Замовлення', ['Від ідеї до тиражу: порядок, ціни, строки', 'Готові тексти, які лишилось скопіювати', 'Переклад із друкарської на людську', 'Що перевірити, перш ніж казати «дякую»']),
+ ('Основи', ['Фарба, крапки й шлях від файлу до виробу', 'Вісім правил, якщо часу мало', 'Вильоти, безпечна зона, мітки']),
  ('Файл', ['Готові розміри й калькулятор', 'PDF, TIFF, SVG та як називати файли', 'Скільки пікселів потрібно', 'CMYK, Pantone, профілі, чорний', 'Найменший текст і найтонша лінія']),
  ('Виробництво', ['Надріз, вирізка, контур, відстані', 'Офсет, цифра, УФ, шовкотрафарет', 'Крейдований, офсетний, самоклейка, вініл', 'Ламінація, лак, фольга, згини']),
+ ('Для гурту', ['Футболки, худі, шопери, значки, нашивки', 'Конверт, етикетка, буклет', 'Задник, банер, плакат, квиток, перепустка', 'Коробки, розгортка, зразок']),
  ('Здача в друк', ['Affinity, Illustrator, Photoshop, Corel', 'Галочки, питання й шаблон листа', 'Симптом, причина, рішення']),
  ('Довідка', ['Слова, які почуєш у друкарні', 'Звідки взято цифри'])]
 flat = [(g, d) for g, ds in GROUPS for d in ds]
@@ -169,7 +175,7 @@ hero = f'''<svg class="sheet" viewBox="0 0 560 600" role="img" aria-label="Др�
 ver = hashlib.md5(b''.join((ROOT/f).read_bytes() for f in ('style.css', 'app.js')) + '\n'.join(md).encode() + pathlib.Path(__file__).read_bytes()).hexdigest()[:8]
 SITE = 'https://arewe-art.github.io/druk-dovidnyk/'
 def menu(now=None):
-    h = f'<a class="m-home" href="./"{"" if now else " aria-current=page"}>Головна</a>'
+    h = f'<a class="m-home" href="./"{" aria-current=page" if now is None else ""}>Головна</a><a class="m-home" href="chatgpt.html"{" aria-current=page" if now == "cg" else ""}>Помічник у ChatGPT</a>'
     for g, _ in GROUPS:
         h += f'<h2>{g}</h2><ul>' + ''.join(f'<li><a href="{p.url}"{" aria-current=page" if p is now else ""}>{p.t}</a></li>' for p in pages if p.g == g) + '</ul>'
     return h
@@ -177,16 +183,15 @@ CHK = next(p for p in pages if p.t.startswith('Чекліст'))
 EARLY = "<script>try{var d=document.documentElement,g=function(k){return JSON.parse(localStorage.getItem('druk-'+k))},t=g('theme'),f=g('fs');if(t)d.dataset.theme=t;if(f)d.style.setProperty('--k',1+f*.09)}catch(e){}</script>"
 def shell(title, desc, url, body, now=None, cls=''):
     tab = lambda i, h, n, id, on='': f'<a href="{h}" id="{id}"{on}>{ic(i)}<span>{n}</span></a>'
-    here = ' aria-current="page"' if now is CHK else ''
     return f"""<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>{title}</title><meta name="description" content="{desc}">
 <meta property="og:title" content="{title}"><meta property="og:description" content="{desc}"><meta property="og:image" content="{SITE}og.png"><meta property="og:type" content="website"><link rel="canonical" href="{SITE}{url}">
 <link rel="icon" href="favicon.svg"><link rel="apple-touch-icon" href="icons/180.png"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#ffe000">
 {"".join(f'<link rel="preload" href="fonts/{f}.woff2" as="font" type="font/woff2" crossorigin>' for f in ("golos-cyrillic", "geologica-cyrillic", "golos-latin"))}<link rel="stylesheet" href="style.css?v={ver}">{EARLY}
 <script type="speculationrules">{{"prefetch":[{{"where":{{"href_matches":"/*.html"}},"eagerness":"moderate"}}]}}</script></head><body class="{cls}">
 <a class="skip" href="#text">До тексту</a>
-<header class="bar"><a class="home" href="./">Довідник з друку</a><a class="tb find" href="./#zmist" data-open="d-find">{ic("find")}<span>Пошук</span></a><a class="tb" href="./#zmist" data-open="d-notes">{ic("note")}<span>Нотатки</span> <b class="nn" hidden>0</b></a><a class="tb" href="dovidnyk-z-druku.pdf" data-open="d-view">{ic("text")}<span>Вигляд</span></a></header>
+<header class="bar"><a class="home" href="./">Хелп Марічці</a><a class="tb find" href="./#zmist" data-open="d-find">{ic("find")}<span>Пошук</span></a><a class="tb keep" href="./#zmist" data-open="d-notes">{ic("note")}<span>Нотатки</span> <b class="nn" hidden>0</b></a><a class="tb" href="dovidnyk-z-druku.pdf" data-open="d-view">{ic("text")}<span>Вигляд</span></a></header>
 {body}
-<nav class="tabs" aria-label="Швидкі дії">{tab("menu", "./#zmist", "Зміст", "t-nav", ' data-open="d-nav"')}{tab("find", "./#zmist", "Пошук", "t-find", ' data-open="d-find"')}{tab("check", CHK.url, "Чекліст", "t-chk", here)}<a href="./#zmist" id="t-notes" data-open="d-notes">{ic("note")}<span>Нотатки</span><b class="nn" hidden>0</b></a>{tab("text", "dovidnyk-z-druku.pdf", "Вигляд", "t-view", ' data-open="d-view"')}</nav>
+<nav class="tabs" aria-label="Швидкі дії">{tab("home", "./", "Головна", "t-home", ' aria-current="page"' if now is None else "")}{tab("menu", "./#zmist", "Довідник", "t-nav", ' data-open="d-nav"')}{tab("chat", "chatgpt.html", "Помічник", "t-cg", ' aria-current="page"' if now == "cg" else "")}{tab("find", "./#zmist", "Пошук", "t-find", ' data-open="d-find"')}{tab("text", "dovidnyk-z-druku.pdf", "Вигляд", "t-view", ' data-open="d-view"')}</nav>
 <div id="sel" hidden><button type="button" id="s-copy">{ic("copy")}Копіювати</button><button type="button" id="s-note">{ic("note")}У нотатки</button></div><div id="toast" role="status"></div>
 <dialog id="d-nav" class="full" aria-label="Зміст"><div class="dh"><b>Зміст</b><button type="button" class="tb" data-x aria-label="Закрити">{ic("x")}</button></div><nav class="side dlg" aria-label="Усі розділи">{menu(now)}</nav></dialog>
 <dialog id="d-find" class="full" aria-label="Пошук"><div class="dh"><input id="q" type="search" enterkeyhint="search" placeholder="Що шукаєш? Наприклад, вильоти" aria-label="Що шукати" autocomplete="off"><button type="button" class="tb" data-x aria-label="Закрити">{ic("x")}</button></div><div id="res"></div></dialog>
@@ -205,41 +210,67 @@ for n, p in enumerate(pages):
     inner = f'<details class="here"><summary>На цій сторінці</summary><ul>{toc}</ul></details>' if many else ''
     pn = '<nav class="pn" aria-label="Сусідні розділи">' + (f'<a class="pv" href="{pv.url}">{ic("left")}<span>Назад<b>{pv.t}</b></span></a>' if pv else '<span></span>') + (f'<a class="nx" href="{nx.url}"><span>Далі<b>{nx.t}</b></span>{ic("right")}</a>' if nx else f'<a class="nx" href="./"><span>Кінець довідника<b>На головну</b></span>{ic("right")}</a>') + '</nav>'
     body = f'<div class="wrap"><nav class="side" id="side" aria-label="Розділи">{menu(p)}</nav><script>{{const s=document.getElementById("side"),a=s.querySelector("[aria-current]");s.scrollTop=Math.max(0,a.offsetTop-s.clientHeight/2)}}</script><main id="text"><p class="crumb">{p.g}, розділ {n+1} з {len(pages)}</p>{article(p)}{acts}{inner}{terms(p)}</article>{pn}</main><aside class="toc">{f"<h2>На цій сторінці</h2><ul>{toc}</ul>" if many else ""}</aside></div>'
-    (ROOT/p.url).write_text(shell(f'{p.t} · Довідник з друку', p.d + '.', p.url, body, p, 'doc'), encoding='utf8', newline='\n')
+    (ROOT/p.url).write_text(shell(f'{p.t} · Хелп Марічці з друком', p.d + '.', p.url, body, p, 'doc'), encoding='utf8', newline='\n')
 # ---------- головна ----------
 OLD = json.loads((ROOT/'src/old_links.json').read_text(encoding='utf8')) if (ROOT/'src/old_links.json').exists() else {}
 where = {s: p.url if s == p.id else f'{p.url}#{s}' for p in pages for s in [p.id] + [a for a, _ in p.subs]}
 where.update({k: where[v] for k, v in OLD.items()})
 go = lambda t: HREF[t]
 cards = ''.join(f'<section><h2>{g}</h2><ul>' + ''.join(f'<li><a href="{p.url}"><b>{p.t}</b>{p.d}</a></li>' for p in pages if p.g == g) + '</ul></section>' for g, _ in GROUPS)
+NEED = [('Замовити друк', 'З чого почати й у якому порядку', 'Як замовити друк'), ('Написати дизайнеру чи друкарні', 'Готові тексти, скопіювати й дописати', 'Завдання дизайнеру й листи'), ('Друкарня повернула файл', 'Що вони мали на увазі й хто виправляє', 'Що каже друкарня'), ('Прийшов файл від дизайнера', 'Що перевірити самій, без програм', 'Файл від дизайнера'), ('Відправляю в друк', 'Чекліст із 12 пунктів', 'Чекліст і питання до друкарні'), ('Приїхав тираж', 'Що подивитися одразу', 'Готовий тираж')]
+WHAT = [('Футболки й мерч', 'Одяг і мерч'), ('Наліпки', 'Стікери й контурна порізка'), ('Афіші', 'Афіші й плакати'), ('Банер на сцену', 'Задник і банери'), ('Квитки й перепустки', 'Квитки й перепустки'), ('Вініл', 'Вініл'), ('CD', 'CD'), ('Коробки', 'Пакування')]
 home = f"""<script>{{const m={json.dumps(where)},h=location.hash.slice(1);if(m[h])location.replace(m[h])}}</script>
-<div class="hero"><div class="hero-t"><h1>Як підготувати файл до друку</h1><p>Від того, як фарба лягає на папір, до листа в друкарню. Без попередніх знань.</p>
-<nav class="start" aria-label="З чого почати"><a href="{go("Як працює друк")}" id="begin"><b>Я вперше про це читаю</b><span>Почати з основ</span></a><a href="{CHK.url}"><b>Здаю файл сьогодні</b><span>Одразу до чекліста</span></a><a href="{go("Стікери й контурна порізка")}"><b>Роблю наліпки</b><span>Контур і відстані</span></a><a href="{go("Типові помилки")}"><b>Файл повернули</b><span>Знайти причину</span></a></nav></div>{hero}</div>
-<main class="hub" id="text"><h2 id="zmist">Усі розділи</h2><p id="cont" hidden></p><script>try{{const l=JSON.parse(localStorage.getItem("druk-last"));if(l&&/^[a-z0-9-]+\\.html$/.test(l.u)){{const c=document.getElementById("cont"),a=document.createElement("a");a.href=l.u;a.textContent=l.t;c.append("Минулого разу: ",a);c.hidden=false}}}}catch(e){{}}</script><div class="cards">{cards}</div></main>
-<footer><p>Вимоги друкарень різняться, тому перед замовленням звір цифри зі своєю.</p><p><a href="dovidnyk-z-druku.pdf" download>Завантажити PDF</a><a href="src/dovidnyk.md" download>Завантажити текст</a><a href="chatgpt.html">Помічник для ChatGPT</a><span>Оновлено 29 грудня 2026</span></p></footer>"""
-(ROOT/'index.html').write_text(shell('Довідник з друку', 'Як працює друк і як підготувати файл, щоб його не повернули: вильоти, папір, колір, наліпки, чекліст.', '', home, None, 'is-home'), encoding='utf8', newline='\n')
+<div class="hero"><div class="hero-t"><h1>Хелп Марічці з друком</h1><p>Усе про друк для гурту простими словами. А що не знайдеш тут, підкаже помічник у ChatGPT.</p>
+<nav class="start" aria-label="З чого почати"><a href="chatgpt.html"><b>Зробити помічника</b><span>Свій друкарський експерт у ChatGPT</span></a><a href="#zmist"><b>Читати довідник</b><span>Усі розділи по порядку</span></a></nav></div>{hero}</div>
+<main class="hub" id="text"><h2>Що зараз треба?</h2><div class="tiles">{"".join(f'<a href="{go(t) if t in HREF else t}"><b>{n}</b><span>{d}</span></a>' for n, d, t in NEED)}</div>
+<h2>Що друкуємо?</h2><div class="chips">{"".join(f'<a href="{go(t)}">{n}</a>' for n, t in WHAT)}</div>
+<h2 id="zmist">Усі розділи</h2><p id="cont" hidden></p><script>try{{const l=JSON.parse(localStorage.getItem("druk-last"));if(l&&/^[a-z0-9-]+\\.html$/.test(l.u)){{const c=document.getElementById("cont"),a=document.createElement("a");a.href=l.u;a.textContent=l.t;c.append("Минулого разу: ",a);c.hidden=false}}}}catch(e){{}}</script><div class="cards">{cards}</div></main>
+<footer><p>Гарних концертів і тиражів без браку! А цифри перед замовленням завжди звіряй зі своєю друкарнею.</p><p><a href="dovidnyk-z-druku.pdf" download>Завантажити PDF</a><a href="src/dovidnyk.md" download>Завантажити текст</a><a href="chatgpt.html">Помічник для ChatGPT</a><span>Оновлено 29 грудня 2026</span></p></footer>"""
+(ROOT/'index.html').write_text(shell('Хелп Марічці з друком', 'Усе про друк для гурту простими словами: мерч, наліпки, афіші, вініл, пакування, листи в друкарню. І помічник у ChatGPT.', '', home, None, 'is-home'), encoding='utf8', newline='\n')
 # ---------- помічник для ChatGPT ----------
 CG = ROOT/'src/chatgpt'; rd = lambda f: (CG/f).read_text(encoding='utf8').strip()
 INS = rd('instrukciya.txt')
 (ROOT/'druk-ekspert.txt').write_text('\n\n'.join(['ДРУКАРСЬКИЙ ЕКСПЕРТ: інструкція та база знань\nЯкщо цей файл додали в чат, працюй за інструкцією нижче.', '===== ІНСТРУКЦІЯ =====\n' + INS, '===== ЧАСТИНА 1 =====\n' + rd('1_robota_menedzherky.md'), '===== ЧАСТИНА 2 =====\n' + rd('2_merch_muzyka_scena.md'), '===== ЧАСТИНА 3 =====\n' + rd('3_dovidnyk_druk.md'), '===== ЧАСТИНА 4: скрипт перевірки файлів =====\n# PYTHON START\n' + rd('perevirka_failu.py') + '\n# PYTHON END']) + '\n', encoding='utf8', newline='\n')
 ASK = ['Хочу 100 чорних футболок до концерту 20 березня. Що обрати і що спитати в друкарні?', 'Склади завдання дизайнеру на афішу А3', 'Друкарня відповіла ось це: … Що це означає і що мені робити?', 'Перевір файл від дизайнера. Виріб 148 на 210 мм, вильоти 2 мм. Можна віддавати в друк?', 'Приїхав тираж. Що перевірити просто зараз?', 'Поясни ще простіше']
 FILE = '<a class="btn big" href="druk-ekspert.txt" download="druk-ekspert.txt">Завантажити файл знань</a>'
-cg = f"""<main class="one" id="text"><article id="chatgpt" data-t="Друкарський експерт у ChatGPT"><h1>Друкарський експерт у ChatGPT</h1>
-<p>Пояснить, чого хоче друкарня, складе завдання дизайнеру, напише листа й перевірить файл перед друком. Налаштувати можна з телефона, один раз.</p>
-<section class="sub" id="nalashtuvannya"><h2>Налаштування</h2><ol class="steps">
+AI = SITE + 'ai.html'
+PROMPT = f'Стань моїм друкарським експертом. Відкрий цю сторінку, прочитай її повністю й далі працюй за нею в цьому чаті: {AI} Коли треба подробиці, відкривай розділи, на які вона посилається. Якщо сторінка не відкрилась, скажи прямо й не вдавай, що прочитав.'
+from urllib.parse import quote
+cg = f"""<main class="one" id="text"><article id="chatgpt" data-t="Помічник у ChatGPT"><h1>Помічник у ChatGPT</h1>
+<p>Це твій друкарський експерт у телефоні. Пояснить, чого хоче друкарня, складе завдання дизайнеру, напише листа й перевірить файл.</p>
+<section class="sub way" id="shvydko"><h2>Швидко: одним повідомленням</h2><p>ChatGPT сам відкриє нашу сторінку й прочитає, як тобі допомагати. Працює в тому чаті, куди надіслано.</p>
+<ol class="steps"><li><b>Скопіюй повідомлення.</b><br><button type="button" class="btn big" data-a="from" data-from="prompt">Скопіювати повідомлення</button></li><li><b>Встав його в новий чат</b> і надішли. <a href="https://chatgpt.com/?q={quote(PROMPT)}" target="_blank" rel="noopener">Відкрити ChatGPT</a></li><li><b>Напиши, що треба.</b> Наприклад: «Друкарня повернула файл, ось що написали».</li></ol>
+<details class="ins"><summary>Що в цьому повідомленні</summary><pre id="prompt">{PROMPT}</pre></details></section>
+<section class="sub way" id="nalashtuvannya"><h2>Назавжди: свій проєкт</h2><p>Кілька хвилин один раз, і кожен новий чат у проєкті вже все знає. Так надійніше, бо знання лежать у самому ChatGPT.</p><ol class="steps">
 <li><b>Завантаж файл.</b> У ньому всі знання про друк.<br>{FILE}</li>
-<li><b>Створи проєкт.</b> У застосунку ChatGPT натисни <b>+</b> і вибери новий проєкт (New project). Назви його «Друк».</li>
-<li><b>Додай у проєкт завантажений файл</b> <code>druk-ekspert.txt</code>. На телефоні він у «Завантаженнях» або «Файлах».</li>
-<li><b>Скопіюй інструкцію.</b> Вона пояснює чату, як допомагати.<br><button type="button" class="btn big" data-a="from" data-from="ins">Скопіювати інструкцію</button></li>
-<li><b>Встав її в налаштування проєкту.</b> Відкрий <b>•••</b>, далі Project settings, поле Instructions, і збережи.</li>
-<li><b>Почни чат усередині проєкту</b> й напиши перше запитання.</li></ol>
-<p>Назви кнопок у застосунку можуть трохи відрізнятися. Якщо на телефоні немає якогось пункту, відкрий chatgpt.com у браузері.</p></section>
-<section class="sub" id="shvydko"><h2>Спробувати без налаштувань</h2><p>Завантаж файл, додай його у звичайний чат і напиши: «Працюй за цим файлом». Так усе працюватиме лише в одному чаті.</p></section>
-<section class="sub" id="zapytannya"><h2>Що можна запитати</h2><p>Натисни, щоб скопіювати.</p><div class="asks">{"".join(f'<button type="button" data-a="ask">{a}</button>' for a in ASK)}</div><p>Файл від дизайнера додавай сам, а не скриншотом: зі скриншота не видно розміру й кольорів. Вимоги друкарні можна додати в проєкт, тоді вони стануть головними.</p></section>
-<section class="sub" id="vazhlyvo"><h2>Важливо</h2><ul><li>Чат може помилятися, останнє слово за друкарнею.</li><li>Ціни й строки бери тільки в друкарні.</li><li>Перед оплатою тиражу попроси письмове «файл підходить» і пробний зразок.</li></ul></section>
-<section class="sub" id="chytaty"><h2>Розібратися самостійно</h2><p>Як працює друк, що таке вильоти, який буває папір і чому файли повертають: усе є в <a href="./">довіднику</a>.</p></section>
-<details class="ins"><summary>Текст інструкції</summary><pre id="ins">{html.escape(INS, quote=False)}</pre></details></article></main>"""
-(ROOT/'chatgpt.html').write_text(shell('Друкарський експерт у ChatGPT', 'Помічник, який пояснить друкарню, складе завдання дизайнеру й перевірить файл.', 'chatgpt.html', cg, None, 'doc'), encoding='utf8', newline='\n')
+<li><b>Створи проєкт.</b> У ChatGPT натисни <b>+</b>, вибери новий проєкт (New project) і назви його «Друк».</li>
+<li><b>Додай туди файл</b> <code>druk-ekspert.txt</code>. На телефоні він у «Завантаженнях» або «Файлах».</li>
+<li><b>Скопіюй інструкцію.</b><br><button type="button" class="btn big" data-a="from" data-from="ins">Скопіювати інструкцію</button></li>
+<li><b>Встав її в налаштування.</b> У проєкті відкрий <b>•••</b>, далі Project settings, поле Instructions, і збережи.</li>
+<li><b>Пиши в чатах цього проєкту.</b></li></ol>
+<p>Назви кнопок можуть трохи відрізнятися. Якщо в застосунку немає якогось пункту, відкрий chatgpt.com у браузері.</p>
+<details class="ins"><summary>Текст інструкції</summary><pre id="ins">{html.escape(INS, quote=False)}</pre></details></section>
+<section class="sub" id="zapytannya"><h2>Що можна запитати</h2><p>Натисни, щоб скопіювати.</p><div class="asks">{"".join(f'<button type="button" data-a="ask">{a}</button>' for a in ASK)}</div><p>Файл від дизайнера додавай сам, а не скриншотом: зі скриншота не видно розміру й кольорів. Вимоги своєї друкарні теж надсилай, вони головні.</p></section>
+<section class="sub" id="vazhlyvo"><h2>Важливо</h2><ul><li>Чат може помилятися, останнє слово за друкарнею.</li><li>Ціни й строки бери тільки в друкарні.</li><li>Перед оплатою тиражу попроси письмове «файл підходить» і пробний зразок.</li></ul></section></article></main>"""
+aiins = INS
+for x, y in [('2. Файл druk-ekspert.txt: частина 1 (процес, ТЗ, листи, приймання), частина 2 (одяг, вініл, CD, сцена, пакування), частина 3 (основи, папір, колір, наліпки, помилки), частина 4 (скрипт перевірки файлів).', '2. Ця сторінка й розділи, на які вона посилається нижче. Відкрий потрібний розділ, перш ніж називати точні цифри.'), ('за шаблоном із частини 1', 'за шаблоном із розділу «Завдання дизайнеру й листи»'), ('Візьми скрипт із частини 4, між рядками PYTHON START і PYTHON END, виконай його в Python', 'Відкрий скрипт perevirka.txt (посилання нижче), виконай його код у Python')]:
+    assert aiins.count(x) == 1, x; aiins = aiins.replace(x, y)
+FACTS = rd('korotko.md')
+(CG.parent.parent/'perevirka.txt').write_text(rd('perevirka_failu.py') + '\n', encoding='utf8', newline='\n')
+def simple(t):
+    o = []
+    for blk in t.split('\n\n'):
+        L = blk.split('\n')
+        if L[0].startswith('## '): o.append(f'<h2>{inl(L[0][3:])}</h2>'); L = L[1:]
+        if L and L[0].startswith('- '): o.append('<ul>' + ''.join(f'<li>{inl(x[2:])}</li>' for x in L) + '</ul>')
+        elif L: o.append(f'<p>{inl(" ".join(L))}</p>')
+    return ''.join(o)
+(ROOT/'ai.html').write_text(f"""<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Друкарський експерт: інструкція для ChatGPT</title><meta name="description" content="Інструкція й база знань про друк для чат-помічника."><link rel="icon" href="favicon.svg"><link rel="stylesheet" href="style.css?v={ver}"></head><body><main class="one" style="margin:auto;padding:28px 20px"><h1>Друкарський експерт: інструкція для ChatGPT</h1>
+<p>Цю сторінку людина надсилає у свій чат, щоб він допомагав їй із друком. Якщо ти людина, тобі зручніше <a href="{SITE}chatgpt.html">тут</a>.</p>
+<h2>Як працювати</h2><pre>{html.escape(aiins, quote=False)}</pre>{simple(FACTS)}
+<h2>Розділи з подробицями</h2><ul>{"".join(f'<li><a href="{SITE}{p.url}">{p.t}</a>: {p.d}</li>' for p in pages)}</ul>
+<h2>Файли</h2><ul><li><a href="{SITE}perevirka.txt">perevirka.txt</a>: код Python для перевірки PDF, SVG, TIFF, JPG і PNG</li><li><a href="{SITE}druk-ekspert.txt">druk-ekspert.txt</a>: уся база знань одним файлом</li></ul></main></body></html>""", encoding='utf8', newline='\n')
+(ROOT/'chatgpt.html').write_text(shell('Помічник у ChatGPT · Хелп Марічці з друком', 'Як за хвилину зробити з ChatGPT друкарського експерта.', 'chatgpt.html', cg, 'cg', 'doc'), encoding='utf8', newline='\n')
 # ---------- пошук, офлайн, друк ----------
 idx = []
 for p in pages:
@@ -260,7 +291,7 @@ self.addEventListener('fetch',e=>{{const r=e.request,u=new URL(r.url);if(r.metho
  if(/\\.(woff2|png|svg)$/.test(u.pathname)||u.search.startsWith('?v=')){{e.respondWith(caches.match(r).then(h=>h||fetch(r)));return}}
  e.respondWith(fetch(r).catch(()=>caches.match(r,{{ignoreSearch:true}}).then(h=>h||(r.mode==='navigate'?caches.match('./'):Response.error()))))}});
 """, encoding='utf8', newline='\n')
-(ROOT/'manifest.webmanifest').write_text(json.dumps({'name': 'Довідник з друку', 'short_name': 'Друк', 'lang': 'uk', 'start_url': './', 'scope': './', 'display': 'standalone', 'background_color': '#ffe000', 'theme_color': '#ffe000', 'icons': [{'src': 'icons/192.png', 'sizes': '192x192', 'type': 'image/png'}, {'src': 'icons/512.png', 'sizes': '512x512', 'type': 'image/png'}, {'src': 'icons/512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}]}, ensure_ascii=False), encoding='utf8')
-(ROOT/'src/print.html').write_text(f'<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>Довідник з друку</title><link rel="stylesheet" href="../style.css"></head><body class="book"><div class="hero"><div class="hero-t"><h1>Як підготувати файл до друку</h1><p>Від того, як фарба лягає на папір, до листа в друкарню.</p></div>{hero}</div><div class="book-toc"><h2>Зміст</h2><ol>' + ''.join(f'<li><a href="#{p.id}">{p.t}</a></li>' for p in pages) + '</ol></div>' + ''.join(article(p) + ''.join(p.out) + '</article>' for p in pages) + '</body></html>', encoding='utf8', newline='\n')
+(ROOT/'manifest.webmanifest').write_text(json.dumps({'name': 'Хелп Марічці з друком', 'short_name': 'Хелп з друком', 'lang': 'uk', 'start_url': './', 'scope': './', 'display': 'standalone', 'background_color': '#ffe000', 'theme_color': '#ffe000', 'icons': [{'src': 'icons/192.png', 'sizes': '192x192', 'type': 'image/png'}, {'src': 'icons/512.png', 'sizes': '512x512', 'type': 'image/png'}, {'src': 'icons/512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'}]}, ensure_ascii=False), encoding='utf8')
+(ROOT/'src/print.html').write_text(f'<!doctype html><html lang="uk"><head><meta charset="utf-8"><title>Довідник з друку</title><link rel="stylesheet" href="../style.css"></head><body class="book"><div class="hero"><div class="hero-t"><h1>Хелп Марічці з друком</h1><p>Довідник: від першої фарби на папері до готового тиражу.</p></div>{hero}</div><div class="book-toc"><h2>Зміст</h2><ol>' + ''.join(f'<li><a href="#{p.id}">{p.t}</a></li>' for p in pages) + '</ol></div>' + ''.join(article(p) + ''.join(p.out) + '</article>' for p in pages) + '</body></html>', encoding='utf8', newline='\n')
 missing = [x for x in OLD if x not in where]
 print('ok', ver, len(pages), 'сторінок', sum(len(p.subs) for p in pages), 'підрозділів', len(idx), 'у пошуку')
