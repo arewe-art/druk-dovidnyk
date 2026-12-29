@@ -216,8 +216,30 @@ home = f"""<script>{{const m={json.dumps(where)},h=location.hash.slice(1);if(m[h
 <div class="hero"><div class="hero-t"><h1>Як підготувати файл до друку</h1><p>Від того, як фарба лягає на папір, до листа в друкарню. Без попередніх знань.</p>
 <nav class="start" aria-label="З чого почати"><a href="{go("Як працює друк")}" id="begin"><b>Я вперше про це читаю</b><span>Почати з основ</span></a><a href="{CHK.url}"><b>Здаю файл сьогодні</b><span>Одразу до чекліста</span></a><a href="{go("Стікери й контурна порізка")}"><b>Роблю наліпки</b><span>Контур і відстані</span></a><a href="{go("Типові помилки")}"><b>Файл повернули</b><span>Знайти причину</span></a></nav></div>{hero}</div>
 <main class="hub" id="text"><h2 id="zmist">Усі розділи</h2><p id="cont" hidden></p><script>try{{const l=JSON.parse(localStorage.getItem("druk-last"));if(l&&/^[a-z0-9-]+\\.html$/.test(l.u)){{const c=document.getElementById("cont"),a=document.createElement("a");a.href=l.u;a.textContent=l.t;c.append("Минулого разу: ",a);c.hidden=false}}}}catch(e){{}}</script><div class="cards">{cards}</div></main>
-<footer><p>Вимоги друкарень різняться, тому перед замовленням звір цифри зі своєю.</p><p><a href="dovidnyk-z-druku.pdf" download>Завантажити PDF</a><a href="src/dovidnyk.md" download>Завантажити текст</a><span>Оновлено 29 грудня 2026</span></p></footer>"""
+<footer><p>Вимоги друкарень різняться, тому перед замовленням звір цифри зі своєю.</p><p><a href="dovidnyk-z-druku.pdf" download>Завантажити PDF</a><a href="src/dovidnyk.md" download>Завантажити текст</a><a href="chatgpt.html">Помічник для ChatGPT</a><span>Оновлено 29 грудня 2026</span></p></footer>"""
 (ROOT/'index.html').write_text(shell('Довідник з друку', 'Як працює друк і як підготувати файл, щоб його не повернули: вильоти, папір, колір, наліпки, чекліст.', '', home, None, 'is-home'), encoding='utf8', newline='\n')
+# ---------- помічник для ChatGPT ----------
+CG = ROOT/'src/chatgpt'; rd = lambda f: (CG/f).read_text(encoding='utf8').strip()
+INS = rd('instrukciya.txt')
+(ROOT/'druk-ekspert.txt').write_text('\n\n'.join(['ДРУКАРСЬКИЙ ЕКСПЕРТ: інструкція та база знань\nЯкщо цей файл додали в чат, працюй за інструкцією нижче.', '===== ІНСТРУКЦІЯ =====\n' + INS, '===== ЧАСТИНА 1 =====\n' + rd('1_robota_menedzherky.md'), '===== ЧАСТИНА 2 =====\n' + rd('2_merch_muzyka_scena.md'), '===== ЧАСТИНА 3 =====\n' + rd('3_dovidnyk_druk.md'), '===== ЧАСТИНА 4: скрипт перевірки файлів =====\n# PYTHON START\n' + rd('perevirka_failu.py') + '\n# PYTHON END']) + '\n', encoding='utf8', newline='\n')
+ASK = ['Хочу 100 чорних футболок до концерту 20 березня. Що обрати і що спитати в друкарні?', 'Склади завдання дизайнеру на афішу А3', 'Друкарня відповіла ось це: … Що це означає і що мені робити?', 'Перевір файл від дизайнера. Виріб 148 на 210 мм, вильоти 2 мм. Можна віддавати в друк?', 'Приїхав тираж. Що перевірити просто зараз?', 'Поясни ще простіше']
+FILE = '<a class="btn big" href="druk-ekspert.txt" download="druk-ekspert.txt">Завантажити файл знань</a>'
+cg = f"""<main class="one" id="text"><article id="chatgpt" data-t="Друкарський експерт у ChatGPT"><h1>Друкарський експерт у ChatGPT</h1>
+<p>Пояснить, чого хоче друкарня, складе завдання дизайнеру, напише листа й перевірить файл перед друком. Налаштувати можна з телефона, один раз.</p>
+<section class="sub" id="nalashtuvannya"><h2>Налаштування</h2><ol class="steps">
+<li><b>Завантаж файл.</b> У ньому всі знання про друк.<br>{FILE}</li>
+<li><b>Створи проєкт.</b> У застосунку ChatGPT натисни <b>+</b> і вибери новий проєкт (New project). Назви його «Друк».</li>
+<li><b>Додай у проєкт завантажений файл</b> <code>druk-ekspert.txt</code>. На телефоні він у «Завантаженнях» або «Файлах».</li>
+<li><b>Скопіюй інструкцію.</b> Вона пояснює чату, як допомагати.<br><button type="button" class="btn big" data-a="from" data-from="ins">Скопіювати інструкцію</button></li>
+<li><b>Встав її в налаштування проєкту.</b> Відкрий <b>•••</b>, далі Project settings, поле Instructions, і збережи.</li>
+<li><b>Почни чат усередині проєкту</b> й напиши перше запитання.</li></ol>
+<p>Назви кнопок у застосунку можуть трохи відрізнятися. Якщо на телефоні немає якогось пункту, відкрий chatgpt.com у браузері.</p></section>
+<section class="sub" id="shvydko"><h2>Спробувати без налаштувань</h2><p>Завантаж файл, додай його у звичайний чат і напиши: «Працюй за цим файлом». Так усе працюватиме лише в одному чаті.</p></section>
+<section class="sub" id="zapytannya"><h2>Що можна запитати</h2><p>Натисни, щоб скопіювати.</p><div class="asks">{"".join(f'<button type="button" data-a="ask">{a}</button>' for a in ASK)}</div><p>Файл від дизайнера додавай сам, а не скриншотом: зі скриншота не видно розміру й кольорів. Вимоги друкарні можна додати в проєкт, тоді вони стануть головними.</p></section>
+<section class="sub" id="vazhlyvo"><h2>Важливо</h2><ul><li>Чат може помилятися, останнє слово за друкарнею.</li><li>Ціни й строки бери тільки в друкарні.</li><li>Перед оплатою тиражу попроси письмове «файл підходить» і пробний зразок.</li></ul></section>
+<section class="sub" id="chytaty"><h2>Розібратися самостійно</h2><p>Як працює друк, що таке вильоти, який буває папір і чому файли повертають: усе є в <a href="./">довіднику</a>.</p></section>
+<details class="ins"><summary>Текст інструкції</summary><pre id="ins">{html.escape(INS, quote=False)}</pre></details></article></main>"""
+(ROOT/'chatgpt.html').write_text(shell('Друкарський експерт у ChatGPT', 'Помічник, який пояснить друкарню, складе завдання дизайнеру й перевірить файл.', 'chatgpt.html', cg, None, 'doc'), encoding='utf8', newline='\n')
 # ---------- пошук, офлайн, друк ----------
 idx = []
 for p in pages:
@@ -229,7 +251,7 @@ for p in pages:
         if m: idx.append([f'{p.url}#{m[1]}', m[2], p.t, b])
         else: idx.append([p.url, p.t, p.g, b])
 (ROOT/'search.json').write_text(json.dumps(idx, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
-files = ['./', 'favicon.svg', 'manifest.webmanifest', 'icons/192.png', f'style.css?v={ver}', f'app.js?v={ver}', 'search.json'] + [p.url for p in pages] + [f'fonts/{f}.woff2' for f in ('golos-cyrillic', 'golos-latin', 'geologica-cyrillic', 'geologica-latin')]
+files = ['./', 'favicon.svg', 'manifest.webmanifest', 'icons/192.png', f'style.css?v={ver}', f'app.js?v={ver}', 'search.json', 'chatgpt.html'] + [p.url for p in pages] + [f'fonts/{f}.woff2' for f in ('golos-cyrillic', 'golos-latin', 'geologica-cyrillic', 'geologica-latin')]
 (ROOT/'sw.js').write_text(f"""// згенеровано build.py: спершу мережа, без мережі збережена копія
 const V='druk-{ver}',F={json.dumps(files)};
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F)).then(()=>self.skipWaiting())));
